@@ -14,6 +14,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Extract uploaded project archive
+        run: if [ -f mukhattat-vr.zip ]; then unzip -o mukhattat-vr.zip; fi
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Verify APK output
