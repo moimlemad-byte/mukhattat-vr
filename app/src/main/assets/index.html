@@ -4,17 +4,21 @@
 body{margin:0;overflow:hidden;background:#071a33;color:#dff6ff;font-family:sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 #ui{position:fixed;bottom:6px;left:0;right:0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#ui button{padding:8px 10px}#scr button{padding:8px}
 button{background:#0b2545cc;color:#dff6ff;border:1px solid #4fd8ff;border-radius:4px;padding:10px 14px;font-size:14px}
 button.on{background:#4fd8ff;color:#071a33}
 h1{position:fixed;top:4px;right:16px;margin:8px;font-size:20px;letter-spacing:1px;pointer-events:none}
 </style>
 <canvas id="c"></canvas><h1 id="t">⌖ مُخطَّط VR</h1>
-<div id="ui"><button data-e="0" class="on">الورشة</button><button data-e="1">ليل النجوم</button><button data-e="2">المطر</button><button data-u="https://m.youtube.com">يوتيوب</button><button data-u="https://www.google.com">المتصفح</button><button id="x">إغلاق</button><button id="r">توسيط</button><button id="s">الصوت</button><button id="v">وضع النظارة</button></div>
+<div id="ui"><button data-e="0" class="on">الورشة</button><button data-e="1">ليل النجوم</button><button data-e="2">المطر</button><button data-u="https://m.youtube.com">يوتيوب</button><button data-u="https://www.google.com">المتصفح</button><button id="x">إغلاق</button><button id="r">توسيط</button><button id="m">الشاشة</button><button id="s">الصوت</button><button id="v">وضع النظارة</button></div>
+<div id="scr" dir="ltr" style="display:none;position:fixed;top:44px;left:0;right:0;gap:6px;justify-content:center">
+<button data-k="left">◀</button><button data-k="right">▶</button><button data-k="up">▲</button><button data-k="down">▼</button>
+<button data-k="big">تكبير</button><button data-k="small">تصغير</button><button data-k="light">سطوع +</button><button data-k="dark">سطوع −</button><button data-k="reset">الأصل</button></div>
 <script>
+let S={x:0,y:0,z:1,l:1};try{Object.assign(S,JSON.parse(localStorage.scr))}catch(e){}
 const c=document.getElementById('c'),g=c.getContext('2d');
 let W,H,yaw=0,pitch=0,dy=0,dp=0,env=0,vr=false,base=null,drag=null;
 function size(){W=c.width=innerWidth;H=c.height=innerHeight}size();onresize=size;
-// اتجاه النظر من الجيروسكوب (مصفوفة ZXY)، صالح للوضع الأفقي
 addEventListener('deviceorientation',e=>{if(e.alpha==null)return;const r=Math.PI/180,a=e.alpha*r,b=e.beta*r,q=e.gamma*r;
 const x=-(Math.cos(a)*Math.sin(q)+Math.sin(a)*Math.sin(b)*Math.cos(q)),
 y=-(Math.sin(a)*Math.sin(q)-Math.cos(a)*Math.sin(b)*Math.cos(q)),z=-Math.cos(b)*Math.cos(q);
@@ -23,8 +27,7 @@ c.onpointerdown=e=>drag=[e.clientX,e.clientY];onpointerup=()=>drag=null;
 c.onpointermove=e=>{if(!drag)return;dy-=(e.clientX-drag[0])*.004;dp+=(e.clientY-drag[1])*.004;drag=[e.clientX,e.clientY]};
 const stars=Array.from({length:500},()=>{const a=Math.random()*6.283,h=Math.random()*1.5;return[Math.sin(a)*Math.cos(h)*30,Math.sin(h)*30,Math.cos(a)*Math.cos(h)*30]});
 const rain=Array.from({length:350},()=>[Math.random()*16-8,Math.random()*10,Math.random()*16-8]);
-function cam(p,Y,P,off){const x=p[0]*Math.cos(Y)-p[2]*Math.sin(Y),z=p[0]*Math.sin(Y)+p[2]*Math.cos(Y);
-return[x-off,p[1]*Math.cos(P)-z*Math.sin(P),p[1]*Math.sin(P)+z*Math.cos(P)]}
+function cam(p,Y,P,off){const x=p[0]*Math.cos(Y)-p[2]*Math.sin(Y),z=p[0]*Math.sin(Y)+p[2]*Math.cos(Y);return[x-off,p[1]*Math.cos(P)-z*Math.sin(P),p[1]*Math.sin(P)+z*Math.cos(P)]}
 function line(a,b,v){let p=cam(a,...v.r),q=cam(b,...v.r),n=.1;if(p[2]<n&&q[2]<n)return;
 const cut=(u,w)=>{const k=(n-u[2])/(w[2]-u[2]);return u.map((m,i)=>m+(w[i]-m)*k)};
 if(p[2]<n)p=cut(p,q);if(q[2]<n)q=cut(q,p);
@@ -37,10 +40,8 @@ if(!env){line([i,-2,8],[i,5,8],v);line([i,-2,-8],[i,5,-8],v);line([8,-2,i],[8,5,
 g.stroke();
 if(env==1){g.fillStyle='#dff6ff';for(const s of stars){const p=cam(s,v.r[0],v.r[1],0);if(p[2]>1)g.fillRect(v.x+p[0]/p[2]*v.f,H/2-p[1]/p[2]*v.f,2,2)}}
 if(env==2){g.strokeStyle='#9fd4ee88';g.beginPath();for(const d of rain)line(d,[d[0],d[1]-.4,d[2]],v);g.stroke()}
-// لوحة عائمة أمامك
-g.strokeStyle='#4fd8ff';g.lineWidth=2;g.beginPath();const k=[[-2,1.8,5],[2,1.8,5],[2,-.4,5],[-2,-.4,5]];k.forEach((p,i)=>line(p,k[(i+1)%4],v));g.stroke();
-const m=cam([0,.7,5],...v.r);if(m[2]>1){g.fillStyle='#dff6ff';g.textAlign='center';g.font=v.f*.3/m[2]+'px sans-serif';
-g.fillText(new Date().toLocaleTimeString('ar-IQ',{hour:'2-digit',minute:'2-digit'}),v.x+m[0]/m[2]*v.f,H/2-m[1]/m[2]*v.f)}
+g.strokeStyle='#4fd8ff';g.lineWidth=2;g.beginPath();const k=[[-2,1.1],[2,1.1],[2,-1.1],[-2,-1.1]].map(p=>[S.x+p[0]*S.z,.7+S.y+p[1]*S.z,5]);k.forEach((p,i)=>line(p,k[(i+1)%4],v));g.stroke();
+const m=cam([S.x,.7+S.y,5],...v.r);if(m[2]>1){g.fillStyle='#dff6ff';g.textAlign='center';g.font=v.f*.3*S.z/m[2]+'px sans-serif';g.fillText(new Date().toLocaleTimeString('ar-IQ',{hour:'2-digit',minute:'2-digit'}),v.x+m[0]/m[2]*v.f,H/2-m[1]/m[2]*v.f)}
 if(vr){look.forEach((t,i)=>{const p=cam([(i-1)*1.7,-1.1,5],...v.r);if(p[2]<1)return;const x=v.x+p[0]/p[2]*v.f,y=H/2-p[1]/p[2]*v.f,s=v.f/p[2];
 const hit=Math.hypot(x-v.x,y-H/2)<s*.5;if(hit&&left==0)seen=i;g.fillStyle=hit?'#4fd8ff':'#0b2545';g.fillRect(x-s*.75,y-s*.3,s*1.5,s*.6);
 g.fillStyle=hit?'#071a33':'#dff6ff';g.textAlign='center';g.font=s*.22+'px sans-serif';g.fillText(t,x,y+s*.08)});
@@ -50,22 +51,27 @@ g.restore()}
 const look=['البيئة التالية','توسيط','خروج'];let seen=-1,held=0,since=0,url='';
 function setEnv(i){env=i;document.querySelectorAll('[data-e]').forEach(y=>y.className=+y.dataset.e==i?'on':'')}
 function recenter(){if(base!=null)base+=yaw;yaw=0;dy=0;dp=0}
-function gaze(){const now=performance.now(),k=seen+1;if(k!=held){held=k;since=now}
-else if(k&&now-since>1500){since=now+1e9;[()=>setEnv((env+1)%3),recenter,()=>setVR(false)][seen]()}}
-function follow(){if(!window.A||!url)return;const m=cam([0,.7,5],yaw+dy,pitch+dp,0),f=Math.max(W,H)*.55;
-const x=m[0]/m[2]*f/W+.5,y=.5-m[1]/m[2]*f/H;A.place(!vr&&m[2]>1&&x>0&&x<1&&y>0&&y<.75,x,y,4*f/m[2]/W)}
-function openWin(u){url=u;if(window.A)A.open(u)}
+function gaze(){const now=performance.now(),k=seen+1;if(k!=held){held=k;since=now}else if(k&&now-since>1500){since=now+1e9;[()=>setEnv((env+1)%3),recenter,()=>setVR(false)][seen]()}}
+function follow(){if(!window.A||!url)return;const m=cam([S.x,.7+S.y,5],yaw+dy,pitch+dp,0),f=Math.max(W,H)*.55;
+const x=m[0]/m[2]*f/W+.5,y=.5-m[1]/m[2]*f/H;A.place(!vr&&m[2]>1&&x>0&&x<1&&y>0&&y<1,x,y,4*S.z*f/m[2]/W,$('ui').offsetTop/H)}
+function openWin(u){url=u;if(window.A){A.open(u);A.dim(S.l)}}
+const lim=(v,a,b)=>Math.max(a,Math.min(b,v));
+function adjust(k){if(k=='left')S.x-=.3;if(k=='right')S.x+=.3;if(k=='up')S.y+=.2;if(k=='down')S.y-=.2;
+if(k=='big')S.z*=1.15;if(k=='small')S.z/=1.15;if(k=='light')S.l+=.15;if(k=='dark')S.l-=.15;if(k=='reset')S={x:0,y:0,z:1,l:1};
+S.x=lim(S.x,-4,4);S.y=lim(S.y,-2,3);S.z=lim(S.z,.5,2.2);S.l=lim(S.l,.25,1);
+try{localStorage.scr=JSON.stringify(S)}catch(e){}if(window.A)A.dim(S.l)}
 function closeWin(){openWin('')}
 (function loop(){seen=-1;for(const d of rain){d[1]-=.18;if(d[1]<-2)d[1]=8}
 if(vr){eye(0,W/2,-.03);eye(W/2,W/2,.03);g.fillStyle='#4fd8ff';g.fillRect(W/2-1,0,2,H)}else eye(0,W,0);if(vr)gaze();follow();requestAnimationFrame(loop)})();
 let au;const $=id=>document.getElementById(id);
 $('s').onclick=()=>{if(au){au.close();au=null;$('s').className='';return}au=new AudioContext();
 const b=au.createBuffer(1,au.sampleRate*2,au.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-const n=au.createBufferSource(),f=au.createBiquadFilter(),o=au.createGain();n.buffer=b;n.loop=true;f.type='lowpass';f.frequency.value=1800;o.gain.value=.15;
-n.connect(f).connect(o).connect(au.destination);n.start();$('s').className='on'};
+const n=au.createBufferSource(),f=au.createBiquadFilter(),o=au.createGain();n.buffer=b;n.loop=true;f.type='lowpass';f.frequency.value=1800;o.gain.value=.15;n.connect(f).connect(o).connect(au.destination);n.start();$('s').className='on'};
 document.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>setEnv(+x.dataset.e));
 document.querySelectorAll('[data-u]').forEach(x=>x.onclick=()=>openWin(x.dataset.u));
-$('x').onclick=closeWin;$('r').onclick=recenter;
-function setVR(on){vr=on;held=0;if(on&&url&&window.A)A.place(false,0,0,1);$('ui').style.display=on?'none':'flex';$('t').hidden=on}
+$('x').onclick=closeWin;
+$('m').onclick=()=>{const e=$('scr');e.style.display=e.style.display=='none'?'flex':'none';$('m').classList.toggle('on')};
+document.querySelectorAll('[data-k]').forEach(x=>x.onclick=()=>adjust(x.dataset.k));$('r').onclick=recenter;
+function setVR(on){vr=on;held=0;$('scr').style.display='none';$('m').classList.remove('on');if(on&&url&&window.A)A.place(false,0,0,1,0);$('ui').style.display=on?'none':'flex';$('t').hidden=on}
 $('v').onclick=()=>setVR(true);c.ondblclick=()=>setVR(false);
 </script></html>
