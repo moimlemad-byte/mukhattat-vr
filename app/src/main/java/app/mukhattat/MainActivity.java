@@ -11,20 +11,23 @@ public class MainActivity extends Activity {
   private WebView web, win;
   private FrameLayout root;
   private boolean open;
-  // الجسر متاح لواجهتنا المحلية فقط، لا للمواقع داخل النافذة
   class Bridge {
     @JavascriptInterface public void open(final String url) { runOnUiThread(() -> {
       open = !url.isEmpty();
       win.loadUrl(open ? url : "about:blank");
       if (!open) win.setVisibility(View.GONE);
     }); }
-    @JavascriptInterface public void place(final boolean show, final float x, final float y, final float w) { runOnUiThread(() -> {
+    @JavascriptInterface public void dim(final float light) { runOnUiThread(() ->
+      win.setForeground(new android.graphics.drawable.ColorDrawable(android.graphics.Color.argb((int) ((1 - light) * 255), 0, 0, 0)))); }
+    @JavascriptInterface public void place(final boolean show, final float x, final float y, final float w, final float clip) { runOnUiThread(() -> {
       win.setVisibility(open && show ? View.VISIBLE : View.GONE);
       if (win.getWidth() == 0) { if (open && show) win.setVisibility(View.VISIBLE); return; }
       float s = w * root.getWidth() / win.getWidth();
       win.setScaleX(s); win.setScaleY(s);
       win.setTranslationX(x * root.getWidth() - win.getWidth() / 2f);
       win.setTranslationY(y * root.getHeight() - win.getHeight() / 2f);
+      int bottom = (int) ((clip - y) * root.getHeight() / s + win.getHeight() / 2f);
+      win.setClipBounds(new android.graphics.Rect(0, 0, win.getWidth(), Math.max(0, Math.min(win.getHeight(), bottom))));
     }); }
   }
   @Override public void onBackPressed() {
@@ -43,6 +46,7 @@ public class MainActivity extends Activity {
     win.setWebViewClient(new WebViewClient());
     win.setVisibility(View.GONE);
     root = new FrameLayout(this);
+    root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     root.addView(web);
     int sw = getResources().getDisplayMetrics().widthPixels, sh = getResources().getDisplayMetrics().heightPixels;
     root.addView(win, new FrameLayout.LayoutParams(Math.max(sw, sh) * 6 / 10, Math.min(sw, sh) * 7 / 10));
