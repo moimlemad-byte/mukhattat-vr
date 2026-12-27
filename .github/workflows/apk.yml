@@ -16,6 +16,8 @@ jobs:
           gradle-version: '8.7'
       - name: Extract uploaded project archive
         run: if [ -f mukhattat-vr.zip ]; then unzip -o mukhattat-vr.zip; fi
+      - name: Verify app version
+        run: grep -R --include='*.gradle' --include='*.gradle.kts' --include='AndroidManifest.xml' 'versionName' app
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Verify APK output
