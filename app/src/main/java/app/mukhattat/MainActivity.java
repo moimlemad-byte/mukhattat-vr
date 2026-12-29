@@ -482,7 +482,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private int vertexCount;
     private int width, height;
     private final float[] current = new float[16], center = new float[16], inverse = new float[16];
-    private final float[] view = new float[16], eyeProj = new float[16], eyeView = new float[16], eyeShift = new float[16], mvp = new float[16];
+    private final float[] view = new float[16], eyeProj = new float[16], mvp = new float[16];
     private boolean hasRotation = false;
     private volatile boolean stereo = false;
     private volatile int ipdMm = IPD_DEFAULT_MM;
@@ -711,7 +711,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glViewport(0, 0, w, h);
     }
 
-    private void drawSphere(int eye, int eyeW, boolean useStereo) {
+    private void drawSphere(int eyeW) {
       GLES20.glUseProgram(sceneProgram);
       vertices.position(0);
       uvs.position(0);
@@ -723,16 +723,11 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
       GLES20.glUniform1i(sceneTexLoc, 0);
 
+      // Monoscopic 360° panorama is at optical infinity: both eyes must share the
+      // exact same orientation and camera position to avoid unit-sphere parallax.
+      // IPD adjusts the lens optical centers (uLensCenter) in the distortion pass.
       Matrix.perspectiveM(eyeProj, 0, 75f, eyeW / (float) Math.max(1, height), 0.1f, 100f);
-      if (useStereo) {
-        float offset = (eye == 0 ? 1f : -1f) * (ipdMm / 2000f);
-        Matrix.setIdentityM(eyeShift, 0);
-        Matrix.translateM(eyeShift, 0, offset, 0f, 0f);
-        Matrix.multiplyMM(eyeView, 0, eyeShift, 0, view, 0);
-      } else {
-        System.arraycopy(view, 0, eyeView, 0, 16);
-      }
-      Matrix.multiplyMM(mvp, 0, eyeProj, 0, eyeView, 0);
+      Matrix.multiplyMM(mvp, 0, eyeProj, 0, view, 0);
       GLES20.glUniformMatrix4fv(sceneMvpLoc, 1, false, mvp, 0);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount);
 
@@ -817,7 +812,7 @@ public class MainActivity extends Activity implements SensorEventListener {
           GLES20.glEnable(GLES20.GL_DEPTH_TEST);
           GLES20.glClearColor(0.01f, 0.025f, 0.04f, 1f);
           GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
-          drawSphere(eye, eyeW, true);
+          drawSphere(eyeW);
 
           // 2. Present barrel pre-distorted eye onto screen half.
           GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
@@ -835,7 +830,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         int eyes = useStereo ? 2 : 1;
         for (int eye = 0; eye < eyes; eye++) {
           GLES20.glViewport(useStereo ? eye * eyeW : 0, 0, eyeW, height);
-          drawSphere(eye, eyeW, useStereo);
+          drawSphere(eyeW);
         }
         GLES20.glViewport(0, 0, width, height);
       }
