@@ -2,5 +2,5 @@ plugins { id 'com.android.application' }
 android {
   namespace 'app.mukhattat'
   compileSdk 34
-  defaultConfig { applicationId 'app.mukhattat'; minSdk 26; targetSdk 34; versionCode 3; versionName '0.3' }
+  defaultConfig { applicationId 'app.mukhattat'; minSdk 26; targetSdk 34; versionCode 13; versionName '1.3' }
 }
