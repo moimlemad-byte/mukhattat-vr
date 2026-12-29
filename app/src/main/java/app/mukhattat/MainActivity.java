@@ -158,7 +158,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void setGlassesMode(boolean enabled) {
     renderer.setStereo(enabled);
     int v=enabled?View.GONE:View.VISIBLE;
-    status.setVisibility(v); center.setVisibility(v); glassesButton.setVisibility(v);
+    status.setVisibility(v); centerButton.setVisibility(v); glassesButton.setVisibility(v);
     ipdSeek.setVisibility(v); ipdLabel.setVisibility(v);
     exitGlasses.setVisibility(enabled?View.VISIBLE:View.GONE);
   }
