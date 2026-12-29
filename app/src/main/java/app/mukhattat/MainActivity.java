@@ -265,7 +265,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private static final String VERT =
       "attribute vec3 aPosition; attribute vec2 aTex; uniform mat4 uMvp; uniform float uK; varying vec2 vTex;" +
       "void main(){vTex=aTex; vec4 clip=uMvp*vec4(aPosition,1.0); vec2 p=clip.xy/clip.w; float r2=dot(p,p); " +
-      "p*=1.0+uK*r2; clip.xy=p*clip.w; gl_Position=clip;}";
+      "p*=1.0-uK*r2; clip.xy=p*clip.w; gl_Position=clip;}";
     private static final String FRAG =
       "precision mediump float; varying vec2 vTex; uniform sampler2D uTexture;" +
       "void main(){gl_FragColor=texture2D(uTexture,vec2(vTex.x,1.0-vTex.y));}";
