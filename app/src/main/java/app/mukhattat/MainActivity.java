@@ -78,8 +78,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     setContentView(root);
 
     sensors = (SensorManager)getSystemService(SENSOR_SERVICE);
-    rotationSensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-    if (rotationSensor == null) rotationSensor = sensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+    // Prefer the game rotation vector: responsive orientation without magnetic-north correction.
+    rotationSensor = sensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+    if (rotationSensor == null) rotationSensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
     if (rotationSensor == null) {
       status.setText("هذا الهاتف لا يوفّر مستشعر اتجاه متوافقاً.");
     } else {
@@ -140,12 +141,13 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override public void onSensorChanged(SensorEvent event) {
-    if (event.sensor.getType() != Sensor.TYPE_ROTATION_VECTOR &&
-        event.sensor.getType() != Sensor.TYPE_GAME_ROTATION_VECTOR) return;
+    if (rotationSensor == null || event.sensor.getType() != rotationSensor.getType()) return;
     float[] raw = new float[9];
     float[] remapped = new float[9];
     SensorManager.getRotationMatrixFromVector(raw, event.values);
     int rotation = getWindowManager().getDefaultDisplay().getRotation();
+    // Convert device coordinates into the current display coordinates.
+    // The activity is sensorLandscape; 90/270 are the two landscape orientations.
     switch (rotation) {
       case Surface.ROTATION_90:
         SensorManager.remapCoordinateSystem(raw, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, remapped); break;
@@ -195,7 +197,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         for(int[] cell:cells) {
           float u=cell[0]/(float)slices, v=cell[1]/(float)stacks;
           double lon=(u-.5)*Math.PI*2, lat=(v-.5)*Math.PI;
-          p[pi++]=(float)(-Math.cos(lat)*Math.sin(lon));
+          // Equirectangular panorama: increasing U must move toward screen-right,
+          // not screen-left, when viewed from inside the sphere.
+          p[pi++]=(float)(Math.cos(lat)*Math.sin(lon));
           p[pi++]=(float)Math.sin(lat);
           p[pi++]=(float)(-Math.cos(lat)*Math.cos(lon));
           t[ti++]=u; t[ti++]=v;
@@ -254,6 +258,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override public void onDrawFrame(GL10 unused) {
       GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
       if(needsTexture){synchronized(this){if(pendingBitmap!=null){upload(pendingBitmap);pendingBitmap=null;needsTexture=false;}}}
+      // Sensor matrix is device-to-world. Its transpose is the inverse
+      // world-to-device rotation used by the camera view matrix.
       Matrix.transposeM(inverse,0,current,0);
       Matrix.multiplyMM(view,0,inverse,0,center,0);
       Matrix.multiplyMM(mvp,0,projection,0,view,0);
