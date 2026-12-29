@@ -53,7 +53,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     FrameLayout root = new FrameLayout(this);
     gl = new GLSurfaceView(this);
     gl.setEGLContextClientVersion(2);
-    renderer = new PanoramaRenderer();
+    renderer = new PanoramaRenderer(this);
     gl.setRenderer(renderer);
     gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
     root.addView(gl, new FrameLayout.LayoutParams(-1, -1));
@@ -108,11 +108,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (bitmap == null || bitmap.getWidth() != 4096 || bitmap.getHeight() != 2048)
           throw new Exception("صورة البيئة المضمنة غير صالحة أو بأبعاد غير متوقعة");
         final Bitmap ready = bitmap;
-        gl.queueEvent(() -> renderer.setPanorama(ready));
-        runOnUiThread(() -> {
-          loading.setVisibility(View.GONE);
-          status.setText("Forest Slope • Poly Haven • CC0\nبيئة 360° محفوظة داخل التطبيق");
-        });
+        renderer.setPanorama(ready);
       } catch (Exception e) {
         if (bitmap != null) bitmap.recycle();
         runOnUiThread(() -> {
@@ -192,9 +188,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     private final float[] projection = new float[16], current = new float[16];
     private final float[] center = new float[16], inverse = new float[16];
     private final float[] view = new float[16], mvp = new float[16];
-    private boolean hasRotation = false, needsTexture = true;
-    private Bitmap pendingBitmap;
-    PanoramaRenderer() {
+    private boolean hasRotation = false;
+    private volatile boolean needsTexture = true;
+    private volatile Bitmap panoramaBitmap;
+    private final MainActivity host;
+    PanoramaRenderer(MainActivity activity) {
+      host = activity;
       Matrix.setIdentityM(current,0);
       Matrix.setIdentityM(center,0);
       buildSphere(72, 36);
@@ -229,8 +228,15 @@ public class MainActivity extends Activity implements SensorEventListener {
     synchronized void recenter() {
       System.arraycopy(current,0,center,0,16);
     }
-    synchronized void setPanorama(Bitmap b) { pendingBitmap=b; needsTexture=true; }
+    synchronized void setPanorama(Bitmap b) {
+      // Keep the decoded bitmap alive so a recreated EGL context can rebuild its GL texture.
+      Bitmap previous = panoramaBitmap;
+      panoramaBitmap = b;
+      needsTexture = true;
+      if (previous != null && previous != b) previous.recycle();
+    }
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
+      needsTexture = true;
       GLES20.glClearColor(0.01f,0.025f,0.04f,1f);
       GLES20.glEnable(GLES20.GL_DEPTH_TEST);
       GLES20.glDisable(GLES20.GL_CULL_FACE);
@@ -249,12 +255,12 @@ public class MainActivity extends Activity implements SensorEventListener {
       int s=GLES20.glCreateShader(type); GLES20.glShaderSource(s,src); GLES20.glCompileShader(s); return s;
     }
     private void upload(Bitmap b) {
-      if(b==null)return;
+      if(b==null || b.isRecycled()) return;
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
       android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,b,0);
       GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR_MIPMAP_LINEAR);
-      b.recycle();
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
     }
     @Override public void onSurfaceChanged(GL10 unused,int w,int h) {
       width=w;height=h;GLES20.glViewport(0,0,w,h);
@@ -262,7 +268,19 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
     @Override public void onDrawFrame(GL10 unused) {
       GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
-      if(needsTexture){synchronized(this){if(pendingBitmap!=null){upload(pendingBitmap);pendingBitmap=null;needsTexture=false;}}}
+      if(needsTexture) {
+        synchronized(this) {
+          Bitmap image = panoramaBitmap;
+          if(image != null && !image.isRecycled()) {
+            upload(image);
+            needsTexture = false;
+            host.runOnUiThread(() -> {
+              host.loading.setVisibility(View.GONE);
+              host.status.setText("Forest Slope • Poly Haven • CC0\nبيئة 360° محفوظة داخل التطبيق");
+            });
+          }
+        }
+      }
       // current and center are full 3-axis orientation matrices. Never
       // extract/clamp yaw: the matrix preserves continuous 360-degree turns.
       // Sensor-to-world is orthonormal, so transpose is its true inverse.
