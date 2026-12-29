@@ -22,6 +22,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.widget.ProgressBar;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.HttpURLConnection;
@@ -39,7 +40,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private SensorManager sensors;
   private Sensor rotationSensor;
   private TextView status;
-  private volatile boolean panoramaReady = false;
+  private ProgressBar loading;
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -68,6 +69,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     top.topMargin = 22;
     root.addView(status, top);
 
+    loading = new ProgressBar(this);
+    FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(64, 64, Gravity.CENTER);
+    root.addView(loading, loadingParams);
+
     Button center = new Button(this);
     center.setText("إعادة توسيط النظر");
     center.setTextSize(13);
@@ -86,45 +91,36 @@ public class MainActivity extends Activity implements SensorEventListener {
     } else {
       status.setText("مُخطَّط VR  •  حرّك رأسك لاستكشاف الغابة 360°");
     }
-    loadPolyHavenPanorama();
+    loadBundledPanorama();
   }
 
-  private void loadPolyHavenPanorama() {
+  // Decode the bundled CC0 panorama off the UI thread; no runtime network access.
+  private void loadBundledPanorama() {
+    status.setText("جارٍ تحميل البيئة الواقعية من ملفات التطبيق...");
+    loading.setVisibility(View.VISIBLE);
     new Thread(() -> {
-      File file = new File(getFilesDir(), "forest_slope.jpg");
+      Bitmap bitmap = null;
       try {
-        if (!file.exists() || file.length() < 100000) {
-          URL url = new URL("https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/forest_slope.jpg");
-          HttpURLConnection c = (HttpURLConnection)url.openConnection();
-          c.setConnectTimeout(15000);
-          c.setReadTimeout(30000);
-          c.setInstanceFollowRedirects(true);
-          c.connect();
-          if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
-          FileOutputStream out = new FileOutputStream(file);
-          byte[] buf = new byte[16384];
-          int n;
-          while ((n = c.getInputStream().read(buf)) != -1) out.write(buf, 0, n);
-          out.close();
-          c.disconnect();
-        }
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
         BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = Math.max(1, Math.min(8, bounds.outWidth / 2048));
         opts.inPreferredConfig = Bitmap.Config.RGB_565;
-        Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
-        if (bitmap == null) throw new Exception("تعذّر فك صورة البيئة");
-        gl.queueEvent(() -> {
-          renderer.setPanorama(bitmap);
-          panoramaReady = true;
-          runOnUiThread(() -> status.setText("الغابة • Poly Haven / CC0\nتتبّع الرأس مفعّل — إعادة التوسيط من الزر"));
+        opts.inScaled = false;
+        bitmap = BitmapFactory.decodeStream(getAssets().open("forest_slope.jpg"), null, opts);
+        if (bitmap == null || bitmap.getWidth() != 4096 || bitmap.getHeight() != 2048)
+          throw new Exception("صورة البيئة المضمنة غير صالحة أو بأبعاد غير متوقعة");
+        final Bitmap ready = bitmap;
+        gl.queueEvent(() -> renderer.setPanorama(ready));
+        runOnUiThread(() -> {
+          loading.setVisibility(View.GONE);
+          status.setText("Forest Slope • Poly Haven • CC0\nبيئة 360° محفوظة داخل التطبيق");
         });
       } catch (Exception e) {
-        runOnUiThread(() -> status.setText("تعذّر تنزيل صورة Poly Haven. تظهر بيئة احتياطية محلية.\nتحقّق من اتصال الإنترنت ثم أعد فتح التطبيق."));
+        if (bitmap != null) bitmap.recycle();
+        runOnUiThread(() -> {
+          loading.setVisibility(View.GONE);
+          status.setText("تعذّر تحميل صورة البيئة المضمنة. لا توجد صورة بديلة مرسومة.");
+        });
       }
-    }, "polyhaven-download").start();
+    }, "bundled-panorama-decode").start();
   }
 
   @Override protected void onResume() {
@@ -247,28 +243,22 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_REPEAT);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
-      upload(makeFallback());
+      // The real bundled panorama is uploaded asynchronously when decoding completes.
     }
     private int shader(int type,String src) {
       int s=GLES20.glCreateShader(type); GLES20.glShaderSource(s,src); GLES20.glCompileShader(s); return s;
-    }
-    private Bitmap makeFallback() {
-      int w=1024,h=512; Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.RGB_565);
-      Canvas c=new Canvas(b); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-      p.setShader(new LinearGradient(0,0,0,h,0xff9ab6b4,0xff142b25,Shader.TileMode.CLAMP)); c.drawRect(0,0,w,h,p); p.setShader(null);
-      p.setColor(0xff183126);
-      for(int i=0;i<80;i++){float x=(i*137)%w;float top=90+(i*43)%190;p.setStrokeWidth(5+(i%8));c.drawLine(x,top,x, h,p);p.setStyle(Paint.Style.FILL);c.drawCircle(x,top,18+(i%30),p);}
-      return b;
     }
     private void upload(Bitmap b) {
       if(b==null)return;
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
       android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,b,0);
-      if(b.getWidth()!=1024)b.recycle();
+      GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR_MIPMAP_LINEAR);
+      b.recycle();
     }
     @Override public void onSurfaceChanged(GL10 unused,int w,int h) {
       width=w;height=h;GLES20.glViewport(0,0,w,h);
-      Matrix.perspectiveM(projection,0,92f,w/(float)Math.max(1,h),0.1f,100f);
+      Matrix.perspectiveM(projection,0,75f,w/(float)Math.max(1,h),0.1f,100f);
     }
     @Override public void onDrawFrame(GL10 unused) {
       GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
