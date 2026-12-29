@@ -44,7 +44,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private Sensor rotationSensor;
   private TextView status;
   private ProgressBar loading;
-  private Button glassesButton, exitGlasses;
+  private Button glassesButton, exitGlasses, centerButton;
   private SeekBar ipdSeek;
   private TextView ipdLabel;
   private SharedPreferences prefs;
@@ -85,6 +85,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     Button center = new Button(this);
     center.setText("إعادة توسيط النظر");
     center.setTextSize(13);
+    centerButton = center;
     center.setOnClickListener(v -> renderer.recenter());
     FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
     bottom.bottomMargin = 18;
@@ -355,7 +356,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         Matrix.multiplyMM(mvp,0,proj,0,eyeView,0);
         GLES20.glUniformMatrix4fv(matrix,1,false,mvp,0);
         GLES20.glUniform2f(lens,stereo?(eye==0?0.48f:0.52f):0.5f,0.5f);
-        GLES20.glUniform1f(distortion,0.18f);
+        GLES20.glUniform1f(distortion,stereo?0.18f:0.0f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vertexCount);
       }
       GLES20.glViewport(0,0,width,height);
