@@ -158,12 +158,27 @@ public class MainActivity extends Activity implements SensorEventListener {
       default:
         System.arraycopy(raw, 0, remapped, 0, 9);
     }
-    float[] m = new float[16];
-    Matrix.setIdentityM(m, 0);
-    m[0]=remapped[0]; m[1]=remapped[1]; m[2]=remapped[2];
-    m[4]=remapped[3]; m[5]=remapped[4]; m[6]=remapped[5];
-    m[8]=remapped[6]; m[9]=remapped[7]; m[10]=remapped[8];
-    renderer.updateRotation(m);
+    // SensorManager returns a ROW-MAJOR 3x3 device-to-world matrix.
+    // Copy it into Android/OpenGL's COLUMN-MAJOR 4x4 layout explicitly.
+    float[] sensorToWorld = new float[16];
+    Matrix.setIdentityM(sensorToWorld, 0);
+    for (int row = 0; row < 3; row++) {
+      for (int col = 0; col < 3; col++) {
+        sensorToWorld[col * 4 + row] = remapped[row * 3 + col];
+      }
+    }
+
+    // Convert the sensor world's Z-up convention to OpenGL's Y-up convention.
+    // C maps (east, north, up) to (east, up, -north).
+    float[] worldZUpToGlYUp = new float[16];
+    Matrix.setIdentityM(worldZUpToGlYUp, 0);
+    worldZUpToGlYUp[5] = 0f;
+    worldZUpToGlYUp[6] = -1f;
+    worldZUpToGlYUp[9] = 1f;
+    worldZUpToGlYUp[10] = 0f;
+    float[] sensorToGlWorld = new float[16];
+    Matrix.multiplyMM(sensorToGlWorld, 0, worldZUpToGlYUp, 0, sensorToWorld, 0);
+    renderer.updateRotation(sensorToGlWorld);
   }
   @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
@@ -258,8 +273,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override public void onDrawFrame(GL10 unused) {
       GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
       if(needsTexture){synchronized(this){if(pendingBitmap!=null){upload(pendingBitmap);pendingBitmap=null;needsTexture=false;}}}
-      // Sensor matrix is device-to-world. Its transpose is the inverse
-      // world-to-device rotation used by the camera view matrix.
+      // current and center are full 3-axis orientation matrices. Never
+      // extract/clamp yaw: the matrix preserves continuous 360-degree turns.
+      // Sensor-to-world is orthonormal, so transpose is its true inverse.
+      // center is captured only on the first sensor sample or button press.
       Matrix.transposeM(inverse,0,current,0);
       Matrix.multiplyMM(view,0,inverse,0,center,0);
       Matrix.multiplyMM(mvp,0,projection,0,view,0);
