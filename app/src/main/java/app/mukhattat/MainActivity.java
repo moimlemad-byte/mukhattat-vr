@@ -139,15 +139,15 @@ public class MainActivity extends Activity implements SensorEventListener {
     renderer.setBarrelStrength(savedDistortion);
     distortionLabel.setText("قوة تصحيح العدسات: "+savedDistortion+"%");
 
+    eyeDivider = new View(this); eyeDivider.setBackgroundColor(0x99ffffff);
+    FrameLayout.LayoutParams dividerParams = new FrameLayout.LayoutParams(dp(1),-1,Gravity.CENTER);
+    root.addView(eyeDivider,dividerParams); eyeDivider.setVisibility(View.GONE);
+
     exitGlasses = new Button(this); exitGlasses.setText("خروج"); exitGlasses.setTextSize(11);
     exitGlasses.setMinWidth(0); exitGlasses.setMinimumWidth(0); exitGlasses.setPadding(dp(8),0,dp(8),0);
     exitGlasses.setOnClickListener(v -> setGlassesMode(false));
     FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(dp(64),dp(38),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
     ep.topMargin=dp(6); root.addView(exitGlasses,ep); exitGlasses.setVisibility(View.GONE);
-
-    eyeDivider = new View(this); eyeDivider.setBackgroundColor(0x99ffffff);
-    FrameLayout.LayoutParams dividerParams = new FrameLayout.LayoutParams(dp(1),-1,Gravity.CENTER);
-    root.addView(eyeDivider,dividerParams); eyeDivider.setVisibility(View.GONE);
     setContentView(root);
 
     sensors = (SensorManager)getSystemService(SENSOR_SERVICE);
