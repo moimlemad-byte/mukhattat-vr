@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -14,10 +15,16 @@ import android.hardware.SensorManager;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
+import android.util.Log;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -39,6 +46,12 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public class MainActivity extends Activity implements SensorEventListener {
+  private static final int IPD_MIN_MM = 54;
+  private static final int IPD_MAX_MM = 74;
+  private static final int IPD_DEFAULT_MM = 63;
+  private static final int BARREL_DEFAULT_PCT = 45;
+  private static final long EXIT_HIDE_DELAY_MS = 3500L;
+
   private GLSurfaceView gl;
   private PanoramaRenderer renderer;
   private SensorManager sensors;
@@ -51,6 +64,9 @@ public class MainActivity extends Activity implements SensorEventListener {
   private LinearLayout opticsPanel;
   private View eyeDivider;
   private SharedPreferences prefs;
+  private final Runnable hideExitRunnable = () -> {
+    if (isGlassesMode() && exitGlasses != null) exitGlasses.setVisibility(View.GONE);
+  };
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -68,87 +84,182 @@ public class MainActivity extends Activity implements SensorEventListener {
     renderer = new PanoramaRenderer(this);
     gl.setRenderer(renderer);
     gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+    gl.setOnClickListener(v -> {
+      if (isGlassesMode()) showExitButtonTemporarily();
+    });
     root.addView(gl, new FrameLayout.LayoutParams(-1, -1));
 
     status = new TextView(this);
     status.setText("مُخطَّط VR  •  بيئة 360°\nجارٍ تجهيز مشهد الغابة...");
     status.setTextColor(0xffffffff);
-    status.setTextSize(13);
+    status.setTextSize(12);
     status.setGravity(Gravity.CENTER);
-    status.setPadding(18, 10, 18, 10);
-    status.setBackgroundColor(0x99081720);
+    status.setPadding(dp(12), dp(6), dp(12), dp(6));
+    status.setBackground(createRoundedBox(0x99081720, 0x33ffffff, 10));
     FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-    top.topMargin = 22;
+    top.topMargin = dp(10);
     root.addView(status, top);
 
     loading = new ProgressBar(this);
-    FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(64, 64, Gravity.CENTER);
+    FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER);
     root.addView(loading, loadingParams);
 
     Button center = new Button(this);
     center.setText("إعادة توسيط النظر");
     center.setTextSize(13);
+    center.setAllCaps(false);
     centerButton = center;
     center.setOnClickListener(v -> renderer.recenter());
     FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-    bottom.bottomMargin = 18;
+    bottom.bottomMargin = dp(12);
     root.addView(center, bottom);
+
     glassesButton = new Button(this);
     glassesButton.setText("وضع النظارة");
-    FrameLayout.LayoutParams gbp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
-    gbp.setMargins(8,8,18,18); root.addView(glassesButton,gbp);
+    glassesButton.setTextSize(13);
+    glassesButton.setAllCaps(false);
+    FrameLayout.LayoutParams gbp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+    gbp.setMargins(dp(8), dp(8), dp(12), dp(12));
+    gbp.setMarginEnd(dp(12));
+    root.addView(glassesButton, gbp);
     glassesButton.setOnClickListener(v -> setGlassesMode(true));
+
+    DisplayMetrics dm = getResources().getDisplayMetrics();
+    int landscapeWidthPx = Math.max(dm.widthPixels, dm.heightPixels);
+    int panelWidth = Math.min(dp(268), Math.max(dp(220), (int)(landscapeWidthPx * 0.42f)));
+
     opticsPanel = new LinearLayout(this);
     opticsPanel.setOrientation(LinearLayout.VERTICAL);
-    opticsPanel.setPadding(14,10,14,10);
-    opticsPanel.setBackgroundColor(0xdd081720);
-    FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(dp(280),-2,Gravity.TOP|Gravity.START);
-    panelParams.setMargins(dp(12),dp(12),dp(12),0);
-    root.addView(opticsPanel,panelParams);
+    opticsPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
+    opticsPanel.setBackground(createRoundedBox(0xcc081720, 0x44ffffff, 12));
+    opticsPanel.setClipChildren(false);
+    opticsPanel.setClipToPadding(false);
+    FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+      panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.START);
+    panelParams.setMarginStart(dp(12));
+    panelParams.setMarginEnd(dp(12));
+    root.addView(opticsPanel, panelParams);
 
-    ipdLabel = new TextView(this); ipdLabel.setTextColor(0xffffffff); ipdLabel.setTextSize(13);
-    opticsPanel.addView(ipdLabel,new LinearLayout.LayoutParams(-1,-2));
-    ipdSeek = new SeekBar(this); ipdSeek.setMax(20);
-    int savedIpd=Math.max(54,Math.min(74,prefs.getInt("ipd",63)));
-    ipdSeek.setProgress(savedIpd-54);
-    opticsPanel.addView(ipdSeek,new LinearLayout.LayoutParams(-1,dp(42)));
+    ipdLabel = new TextView(this);
+    ipdLabel.setTextColor(0xffffffff);
+    ipdLabel.setTextSize(13);
+    opticsPanel.addView(ipdLabel, new LinearLayout.LayoutParams(-1, -2));
+
+    ipdSeek = new SeekBar(this);
+    ipdSeek.setMax(IPD_MAX_MM - IPD_MIN_MM);
+    ipdSeek.setSplitTrack(false);
+    int savedIpd = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, prefs.getInt("ipd", IPD_DEFAULT_MM)));
+    ipdSeek.setProgress(savedIpd - IPD_MIN_MM);
+    opticsPanel.addView(createSliderRow(ipdSeek, IPD_MIN_MM + " مم", IPD_MAX_MM + " مم"),
+      new LinearLayout.LayoutParams(-1, -2));
     ipdSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-      public void onProgressChanged(SeekBar b,int p,boolean user) {
-        int mm=54+p; ipdLabel.setText("المسافة بين العينين: "+mm+" مم");
-        renderer.setIpd(mm); if(user) prefs.edit().putInt("ipd",mm).apply();
+      public void onProgressChanged(SeekBar b, int p, boolean user) {
+        int mm = IPD_MIN_MM + p;
+        ipdLabel.setText("المسافة بين العينين: " + mm + " مم");
+        renderer.setIpd(mm);
+        if (user) prefs.edit().putInt("ipd", mm).apply();
       }
       public void onStartTrackingTouch(SeekBar b) {}
       public void onStopTrackingTouch(SeekBar b) {}
     });
-    renderer.setIpd(savedIpd); ipdLabel.setText("المسافة بين العينين: "+savedIpd+" مم");
+    renderer.setIpd(savedIpd);
+    ipdLabel.setText("المسافة بين العينين: " + savedIpd + " مم");
 
-    distortionLabel = new TextView(this); distortionLabel.setTextColor(0xffffffff); distortionLabel.setTextSize(13);
-    opticsPanel.addView(distortionLabel,new LinearLayout.LayoutParams(-1,-2));
-    distortionSeek = new SeekBar(this); distortionSeek.setMax(100);
-    int savedDistortion=Math.max(0,Math.min(100,prefs.getInt("barrel_strength",45)));
+    View gap = new View(this);
+    opticsPanel.addView(gap, new LinearLayout.LayoutParams(-1, dp(6)));
+
+    distortionLabel = new TextView(this);
+    distortionLabel.setTextColor(0xffffffff);
+    distortionLabel.setTextSize(13);
+    opticsPanel.addView(distortionLabel, new LinearLayout.LayoutParams(-1, -2));
+
+    distortionSeek = new SeekBar(this);
+    distortionSeek.setMax(100);
+    distortionSeek.setSplitTrack(false);
+    int savedDistortion = Math.max(0, Math.min(100, prefs.getInt("barrel_strength", BARREL_DEFAULT_PCT)));
     distortionSeek.setProgress(savedDistortion);
-    opticsPanel.addView(distortionSeek,new LinearLayout.LayoutParams(-1,dp(42)));
+    opticsPanel.addView(createSliderRow(distortionSeek, "0%", "100%"),
+      new LinearLayout.LayoutParams(-1, -2));
     distortionSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-      public void onProgressChanged(SeekBar b,int p,boolean user) {
-        distortionLabel.setText("قوة تصحيح العدسات: "+p+"%");
-        renderer.setBarrelStrength(p); if(user) prefs.edit().putInt("barrel_strength",p).apply();
+      public void onProgressChanged(SeekBar b, int p, boolean user) {
+        distortionLabel.setText("قوة تصحيح العدسات: " + p + "%");
+        renderer.setBarrelStrength(p);
+        if (user) prefs.edit().putInt("barrel_strength", p).apply();
       }
       public void onStartTrackingTouch(SeekBar b) {}
       public void onStopTrackingTouch(SeekBar b) {}
     });
     renderer.setBarrelStrength(savedDistortion);
-    distortionLabel.setText("قوة تصحيح العدسات: "+savedDistortion+"%");
+    distortionLabel.setText("قوة تصحيح العدسات: " + savedDistortion + "%");
 
-    eyeDivider = new View(this); eyeDivider.setBackgroundColor(0x99ffffff);
-    FrameLayout.LayoutParams dividerParams = new FrameLayout.LayoutParams(dp(1),-1,Gravity.CENTER);
-    root.addView(eyeDivider,dividerParams); eyeDivider.setVisibility(View.GONE);
+    eyeDivider = new View(this);
+    eyeDivider.setBackgroundColor(0x99ffffff);
+    FrameLayout.LayoutParams dividerParams = new FrameLayout.LayoutParams(dp(1), -1, Gravity.CENTER);
+    root.addView(eyeDivider, dividerParams);
+    eyeDivider.setVisibility(View.GONE);
 
-    exitGlasses = new Button(this); exitGlasses.setText("خروج"); exitGlasses.setTextSize(11);
-    exitGlasses.setMinWidth(0); exitGlasses.setMinimumWidth(0); exitGlasses.setPadding(dp(8),0,dp(8),0);
+    exitGlasses = new Button(this);
+    exitGlasses.setText("خروج");
+    exitGlasses.setTextColor(0xffffffff);
+    exitGlasses.setTextSize(12);
+    exitGlasses.setAllCaps(false);
+    exitGlasses.setMinWidth(0);
+    exitGlasses.setMinimumWidth(0);
+    exitGlasses.setPadding(dp(14), 0, dp(14), 0);
+    exitGlasses.setBackground(createRoundedBox(0xcc081720, 0x88ffffff, 18));
+    exitGlasses.setTranslationZ(dp(8));
     exitGlasses.setOnClickListener(v -> setGlassesMode(false));
-    FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(dp(64),dp(38),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-    ep.topMargin=dp(6); root.addView(exitGlasses,ep); exitGlasses.setVisibility(View.GONE);
+    FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(
+      ViewGroup.LayoutParams.WRAP_CONTENT, dp(36), Gravity.TOP | Gravity.LEFT);
+    ep.leftMargin = dp(12);
+    ep.topMargin = dp(10);
+    root.addView(exitGlasses, ep);
+    exitGlasses.setVisibility(View.GONE);
+
+    // Keep controls clear of display cutouts / rounded corners in fullscreen landscape.
+    root.setOnApplyWindowInsetsListener((v, insets) -> {
+      int safeLeft = 0, safeTop = 0, safeRight = 0, safeBottom = 0;
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        DisplayCutout cutout = insets.getDisplayCutout();
+        if (cutout != null) {
+          safeLeft = cutout.getSafeInsetLeft();
+          safeTop = cutout.getSafeInsetTop();
+          safeRight = cutout.getSafeInsetRight();
+          safeBottom = cutout.getSafeInsetBottom();
+        }
+      }
+      boolean isRtl = root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+      int startInset = isRtl ? safeRight : safeLeft;
+      int endInset = isRtl ? safeLeft : safeRight;
+
+      FrameLayout.LayoutParams tp = (FrameLayout.LayoutParams) status.getLayoutParams();
+      tp.topMargin = dp(10) + safeTop;
+      status.setLayoutParams(tp);
+
+      FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) centerButton.getLayoutParams();
+      cp.bottomMargin = dp(12) + safeBottom;
+      centerButton.setLayoutParams(cp);
+
+      FrameLayout.LayoutParams gp = (FrameLayout.LayoutParams) glassesButton.getLayoutParams();
+      gp.bottomMargin = dp(12) + safeBottom;
+      gp.setMarginEnd(dp(12) + endInset);
+      glassesButton.setLayoutParams(gp);
+
+      FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) opticsPanel.getLayoutParams();
+      pp.setMarginStart(dp(12) + startInset);
+      pp.topMargin = safeTop;
+      pp.bottomMargin = safeBottom;
+      opticsPanel.setLayoutParams(pp);
+
+      FrameLayout.LayoutParams ex = (FrameLayout.LayoutParams) exitGlasses.getLayoutParams();
+      ex.leftMargin = dp(12) + safeLeft;
+      ex.topMargin = dp(10) + safeTop;
+      exitGlasses.setLayoutParams(ex);
+      return insets;
+    });
+
     setContentView(root);
+    root.requestApplyInsets();
 
     sensors = (SensorManager)getSystemService(SENSOR_SERVICE);
     // Prefer the game rotation vector: responsive orientation without magnetic-north correction.
@@ -160,6 +271,44 @@ public class MainActivity extends Activity implements SensorEventListener {
       status.setText("مُخطَّط VR  •  حرّك رأسك لاستكشاف الغابة 360°");
     }
     loadBundledPanorama();
+  }
+
+  private GradientDrawable createRoundedBox(int bgColor, int strokeColor, float radiusDp) {
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(bgColor);
+    bg.setCornerRadius(dp(radiusDp));
+    bg.setStroke(dp(1), strokeColor);
+    return bg;
+  }
+
+  private LinearLayout createSliderRow(SeekBar seek, String minText, String maxText) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    // Keep numeric sliders strictly left-to-right even under RTL Arabic locale.
+    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    row.setClipChildren(false);
+    row.setClipToPadding(false);
+
+    TextView minView = new TextView(this);
+    minView.setText(minText);
+    minView.setTextColor(0xccffffff);
+    minView.setTextSize(11);
+    minView.setPadding(0, 0, dp(4), 0);
+    row.addView(minView, new LinearLayout.LayoutParams(-2, -2));
+
+    seek.setMinimumHeight(dp(38));
+    seek.setPadding(dp(12), dp(6), dp(12), dp(6));
+    LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    row.addView(seek, seekParams);
+
+    TextView maxView = new TextView(this);
+    maxView.setText(maxText);
+    maxView.setTextColor(0xccffffff);
+    maxView.setTextSize(11);
+    maxView.setPadding(dp(4), 0, 0, 0);
+    row.addView(maxView, new LinearLayout.LayoutParams(-2, -2));
+    return row;
   }
 
   // Decode the bundled CC0 panorama off the UI thread; no runtime network access.
@@ -189,20 +338,32 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
+  private void showExitButtonTemporarily() {
+    exitGlasses.removeCallbacks(hideExitRunnable);
+    exitGlasses.setVisibility(View.VISIBLE);
+    exitGlasses.postDelayed(hideExitRunnable, EXIT_HIDE_DELAY_MS);
+  }
+
   private void setGlassesMode(boolean enabled) {
     renderer.setStereo(enabled);
-    int v=enabled?View.GONE:View.VISIBLE;
-    status.setVisibility(v); centerButton.setVisibility(v); glassesButton.setVisibility(v);
+    exitGlasses.removeCallbacks(hideExitRunnable);
+    int v = enabled ? View.GONE : View.VISIBLE;
+    status.setVisibility(v);
+    centerButton.setVisibility(v);
+    glassesButton.setVisibility(v);
     opticsPanel.setVisibility(v);
-    eyeDivider.setVisibility(enabled?View.VISIBLE:View.GONE);
-    exitGlasses.setVisibility(enabled?View.VISIBLE:View.GONE);
-    if(enabled) exitGlasses.postDelayed(() -> { if(isGlassesMode()) exitGlasses.setVisibility(View.GONE); }, 3500);
+    eyeDivider.setVisibility(enabled ? View.VISIBLE : View.GONE);
+    if (enabled) {
+      showExitButtonTemporarily();
+    } else {
+      exitGlasses.setVisibility(View.GONE);
+    }
   }
 
   private boolean isGlassesMode() { return renderer != null && renderer.isStereo(); }
 
   @Override public void onBackPressed() {
-    if(isGlassesMode()) { setGlassesMode(false); return; }
+    if (isGlassesMode()) { setGlassesMode(false); return; }
     super.onBackPressed();
   }
 
@@ -262,66 +423,132 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
   private static class PanoramaRenderer implements GLSurfaceView.Renderer {
-    private static final String VERT =
-      "attribute vec3 aPosition; attribute vec2 aTex; uniform mat4 uMvp; uniform float uK; varying vec2 vTex;" +
-      "void main(){vTex=aTex; vec4 clip=uMvp*vec4(aPosition,1.0); vec2 p=clip.xy/clip.w; float r2=dot(p,p); " +
-      "p*=1.0-uK*r2; clip.xy=p*clip.w; gl_Position=clip;}";
-    private static final String FRAG =
-      "precision mediump float; varying vec2 vTex; uniform sampler2D uTexture;" +
-      "void main(){gl_FragColor=texture2D(uTexture,vec2(vTex.x,1.0-vTex.y));}";
+    private static final String TAG = "MukhattatVR";
+    private static final String SCENE_VERT =
+      "attribute vec3 aPosition;" +
+      "attribute vec2 aTex;" +
+      "uniform mat4 uMvp;" +
+      "varying vec2 vTex;" +
+      "void main(){" +
+      "  vTex = aTex;" +
+      "  gl_Position = uMvp * vec4(aPosition, 1.0);" +
+      "}";
+    private static final String SCENE_FRAG =
+      "precision mediump float;" +
+      "varying vec2 vTex;" +
+      "uniform sampler2D uTexture;" +
+      "void main(){" +
+      "  gl_FragColor = texture2D(uTexture, vec2(vTex.x, 1.0 - vTex.y));" +
+      "}";
+    private static final String DIST_VERT =
+      "attribute vec2 aQuadPos;" +
+      "attribute vec2 aQuadUv;" +
+      "varying vec2 vUv;" +
+      "void main(){" +
+      "  vUv = aQuadUv;" +
+      "  gl_Position = vec4(aQuadPos, 0.0, 1.0);" +
+      "}";
+    // Inverse Brown-Conrady radial warp: pulls corners inward (barrel pre-distortion)
+    // to counteract convex VR headset lens pincushion distortion.
+    private static final String DIST_FRAG =
+      "precision mediump float;" +
+      "varying vec2 vUv;" +
+      "uniform sampler2D uScene;" +
+      "uniform float uK1;" +
+      "uniform float uK2;" +
+      "uniform vec2 uAspectScale;" +
+      "uniform vec2 uLensCenter;" +
+      "void main(){" +
+      "  vec2 p = vUv - uLensCenter;" +
+      "  vec2 q = (p * 2.0) * uAspectScale;" +
+      "  float r2 = dot(q, q);" +
+      "  float factor = 1.0 + uK1 * r2 + uK2 * r2 * r2;" +
+      "  vec2 src = vec2(0.5, 0.5) + p * factor;" +
+      "  float edge = min(min(src.x, 1.0 - src.x), min(src.y, 1.0 - src.y));" +
+      "  if (edge <= 0.0) {" +
+      "    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);" +
+      "    return;" +
+      "  }" +
+      "  float vignette = smoothstep(0.0, 0.015, edge);" +
+      "  gl_FragColor = vec4(texture2D(uScene, src).rgb * vignette, 1.0);" +
+      "}";
+
     private FloatBuffer vertices, uvs;
-    private int program, texture;
+    private FloatBuffer quadVertices, quadUvs;
+    private int sceneProgram, distortionProgram, texture;
+    private int scenePosLoc, sceneUvLoc, sceneMvpLoc, sceneTexLoc;
+    private int distPosLoc, distUvLoc, distSceneLoc, distK1Loc, distK2Loc, distAspectLoc, distCenterLoc;
+    private int eyeFbo, eyeColorTex, eyeDepthRb, fboWidth, fboHeight;
     private int vertexCount;
     private int width, height;
-    private final float[] projection = new float[16], current = new float[16];
-    private final float[] center = new float[16], inverse = new float[16];
-    private final float[] view = new float[16], mvp = new float[16];
+    private final float[] current = new float[16], center = new float[16], inverse = new float[16];
+    private final float[] view = new float[16], eyeProj = new float[16], eyeView = new float[16], eyeShift = new float[16], mvp = new float[16];
     private boolean hasRotation = false;
-    private volatile boolean stereo=false;
-    private volatile int ipdMm=63;
-    private volatile int barrelStrength=45;
+    private volatile boolean stereo = false;
+    private volatile int ipdMm = IPD_DEFAULT_MM;
+    private volatile int barrelStrength = BARREL_DEFAULT_PCT;
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
     private final MainActivity host;
+
     PanoramaRenderer(MainActivity activity) {
       host = activity;
-      Matrix.setIdentityM(current,0);
-      Matrix.setIdentityM(center,0);
+      Matrix.setIdentityM(current, 0);
+      Matrix.setIdentityM(center, 0);
       buildSphere(72, 36);
+      buildQuad();
     }
+
     private void buildSphere(int slices, int stacks) {
       int count = slices * stacks * 6;
       float[] p = new float[count * 3], t = new float[count * 2];
-      int pi=0, ti=0;
-      for(int y=0;y<stacks;y++) for(int x=0;x<slices;x++) {
-        int[][] cells={{x,y},{x+1,y},{x,y+1},{x+1,y},{x+1,y+1},{x,y+1}};
-        for(int[] cell:cells) {
-          float u=cell[0]/(float)slices, v=cell[1]/(float)stacks;
-          double lon=(u-.5)*Math.PI*2, lat=(v-.5)*Math.PI;
+      int pi = 0, ti = 0;
+      for (int y = 0; y < stacks; y++) for (int x = 0; x < slices; x++) {
+        int[][] cells = {{x, y}, {x + 1, y}, {x, y + 1}, {x + 1, y}, {x + 1, y + 1}, {x, y + 1}};
+        for (int[] cell : cells) {
+          float u = cell[0] / (float) slices, v = cell[1] / (float) stacks;
+          double lon = (u - 0.5) * Math.PI * 2, lat = (v - 0.5) * Math.PI;
           // Equirectangular panorama: increasing U must move toward screen-right,
           // not screen-left, when viewed from inside the sphere.
-          p[pi++]=(float)(Math.cos(lat)*Math.sin(lon));
-          p[pi++]=(float)Math.sin(lat);
-          p[pi++]=(float)(-Math.cos(lat)*Math.cos(lon));
-          t[ti++]=u; t[ti++]=v;
+          p[pi++] = (float) (Math.cos(lat) * Math.sin(lon));
+          p[pi++] = (float) Math.sin(lat);
+          p[pi++] = (float) (-Math.cos(lat) * Math.cos(lon));
+          t[ti++] = u;
+          t[ti++] = v;
         }
       }
-      vertexCount=count;
-      vertices=ByteBuffer.allocateDirect(p.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+      vertexCount = count;
+      vertices = ByteBuffer.allocateDirect(p.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
       vertices.put(p).position(0);
-      uvs=ByteBuffer.allocateDirect(t.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+      uvs = ByteBuffer.allocateDirect(t.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
       uvs.put(t).position(0);
     }
-    synchronized void updateRotation(float[] m) {
-      System.arraycopy(m,0,current,0,16);
-      if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
+
+    private void buildQuad() {
+      float[] qp = {
+        -1f, -1f,  1f, -1f,  -1f,  1f,
+         1f, -1f,  1f,  1f,  -1f,  1f
+      };
+      float[] qt = {
+        0f, 0f,  1f, 0f,  0f, 1f,
+        1f, 0f,  1f, 1f,  0f, 1f
+      };
+      quadVertices = ByteBuffer.allocateDirect(qp.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+      quadVertices.put(qp).position(0);
+      quadUvs = ByteBuffer.allocateDirect(qt.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+      quadUvs.put(qt).position(0);
     }
-    void setStereo(boolean value) { stereo=value; }
+
+    synchronized void updateRotation(float[] m) {
+      System.arraycopy(m, 0, current, 0, 16);
+      if (!hasRotation) { System.arraycopy(m, 0, center, 0, 16); hasRotation = true; }
+    }
+    void setStereo(boolean value) { stereo = value; }
     boolean isStereo() { return stereo; }
-    void setIpd(int value) { ipdMm=Math.max(54,Math.min(74,value)); }
-    void setBarrelStrength(int value) { barrelStrength=Math.max(0,Math.min(100,value)); }
+    void setIpd(int value) { ipdMm = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, value)); }
+    void setBarrelStrength(int value) { barrelStrength = Math.max(0, Math.min(100, value)); }
     synchronized void recenter() {
-      System.arraycopy(current,0,center,0,16);
+      System.arraycopy(current, 0, center, 0, 16);
     }
     synchronized void setPanorama(Bitmap b) {
       // Keep the decoded bitmap alive so a recreated EGL context can rebuild its GL texture.
@@ -330,43 +557,219 @@ public class MainActivity extends Activity implements SensorEventListener {
       needsTexture = true;
       if (previous != null && previous != b) previous.recycle();
     }
+
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
       needsTexture = true;
-      GLES20.glClearColor(0.01f,0.025f,0.04f,1f);
+      eyeFbo = 0; eyeColorTex = 0; eyeDepthRb = 0; fboWidth = 0; fboHeight = 0;
+      GLES20.glClearColor(0.01f, 0.025f, 0.04f, 1f);
       GLES20.glEnable(GLES20.GL_DEPTH_TEST);
       GLES20.glDisable(GLES20.GL_CULL_FACE);
-      program=GLES20.glCreateProgram();
-      int vs=shader(GLES20.GL_VERTEX_SHADER,VERT), fs=shader(GLES20.GL_FRAGMENT_SHADER,FRAG);
-      GLES20.glAttachShader(program,vs); GLES20.glAttachShader(program,fs); GLES20.glLinkProgram(program);
-      int[] tex=new int[1]; GLES20.glGenTextures(1,tex,0); texture=tex[0];
-      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_REPEAT);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+
+      sceneProgram = buildProgram(SCENE_VERT, SCENE_FRAG);
+      if (sceneProgram != 0) {
+        scenePosLoc = GLES20.glGetAttribLocation(sceneProgram, "aPosition");
+        sceneUvLoc = GLES20.glGetAttribLocation(sceneProgram, "aTex");
+        sceneMvpLoc = GLES20.glGetUniformLocation(sceneProgram, "uMvp");
+        sceneTexLoc = GLES20.glGetUniformLocation(sceneProgram, "uTexture");
+      }
+
+      distortionProgram = buildProgram(DIST_VERT, DIST_FRAG);
+      if (distortionProgram != 0) {
+        distPosLoc = GLES20.glGetAttribLocation(distortionProgram, "aQuadPos");
+        distUvLoc = GLES20.glGetAttribLocation(distortionProgram, "aQuadUv");
+        distSceneLoc = GLES20.glGetUniformLocation(distortionProgram, "uScene");
+        distK1Loc = GLES20.glGetUniformLocation(distortionProgram, "uK1");
+        distK2Loc = GLES20.glGetUniformLocation(distortionProgram, "uK2");
+        distAspectLoc = GLES20.glGetUniformLocation(distortionProgram, "uAspectScale");
+        distCenterLoc = GLES20.glGetUniformLocation(distortionProgram, "uLensCenter");
+      }
+
+      int[] tex = new int[1];
+      GLES20.glGenTextures(1, tex, 0);
+      texture = tex[0];
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
       // The real bundled panorama is uploaded asynchronously when decoding completes.
     }
-    private int shader(int type,String src) {
-      int s=GLES20.glCreateShader(type); GLES20.glShaderSource(s,src); GLES20.glCompileShader(s); return s;
+
+    private int buildProgram(String vertSrc, String fragSrc) {
+      int vs = compileShader(GLES20.GL_VERTEX_SHADER, vertSrc);
+      int fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragSrc);
+      if (vs == 0 || fs == 0) {
+        if (vs != 0) GLES20.glDeleteShader(vs);
+        if (fs != 0) GLES20.glDeleteShader(fs);
+        return 0;
+      }
+      int prog = GLES20.glCreateProgram();
+      GLES20.glAttachShader(prog, vs);
+      GLES20.glAttachShader(prog, fs);
+      GLES20.glLinkProgram(prog);
+      int[] status = new int[1];
+      GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, status, 0);
+      GLES20.glDeleteShader(vs);
+      GLES20.glDeleteShader(fs);
+      if (status[0] == 0) {
+        Log.e(TAG, "Program link failed: " + GLES20.glGetProgramInfoLog(prog));
+        GLES20.glDeleteProgram(prog);
+        return 0;
+      }
+      return prog;
     }
+
+    private int compileShader(int type, String src) {
+      int s = GLES20.glCreateShader(type);
+      GLES20.glShaderSource(s, src);
+      GLES20.glCompileShader(s);
+      int[] status = new int[1];
+      GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, status, 0);
+      if (status[0] == 0) {
+        Log.e(TAG, "Shader compile failed: " + GLES20.glGetShaderInfoLog(s));
+        GLES20.glDeleteShader(s);
+        return 0;
+      }
+      return s;
+    }
+
+    private void deleteEyeFbo() {
+      if (eyeFbo != 0) {
+        int[] ids = {eyeFbo};
+        GLES20.glDeleteFramebuffers(1, ids, 0);
+        eyeFbo = 0;
+      }
+      if (eyeColorTex != 0) {
+        int[] ids = {eyeColorTex};
+        GLES20.glDeleteTextures(1, ids, 0);
+        eyeColorTex = 0;
+      }
+      if (eyeDepthRb != 0) {
+        int[] ids = {eyeDepthRb};
+        GLES20.glDeleteRenderbuffers(1, ids, 0);
+        eyeDepthRb = 0;
+      }
+      fboWidth = 0;
+      fboHeight = 0;
+    }
+
+    private boolean ensureEyeFbo(int w, int h) {
+      if (w <= 0 || h <= 0) return false;
+      if (eyeFbo != 0 && fboWidth == w && fboHeight == h) return true;
+      deleteEyeFbo();
+
+      int[] tex = new int[1];
+      GLES20.glGenTextures(1, tex, 0);
+      eyeColorTex = tex[0];
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, eyeColorTex);
+      GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0,
+        GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+
+      int[] rb = new int[1];
+      GLES20.glGenRenderbuffers(1, rb, 0);
+      eyeDepthRb = rb[0];
+      GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, eyeDepthRb);
+      GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, w, h);
+
+      int[] fb = new int[1];
+      GLES20.glGenFramebuffers(1, fb, 0);
+      eyeFbo = fb[0];
+      GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, eyeFbo);
+      GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+        GLES20.GL_TEXTURE_2D, eyeColorTex, 0);
+      GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT,
+        GLES20.GL_RENDERBUFFER, eyeDepthRb);
+
+      int fbStatus = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER);
+      GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+      if (fbStatus != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+        Log.e(TAG, "Eye FBO incomplete: 0x" + Integer.toHexString(fbStatus));
+        deleteEyeFbo();
+        return false;
+      }
+      fboWidth = w;
+      fboHeight = h;
+      return true;
+    }
+
     private void upload(Bitmap b) {
-      if(b==null || b.isRecycled()) return;
-      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
-      android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,b,0);
+      if (b == null || b.isRecycled()) return;
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+      android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
       GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR_MIPMAP_LINEAR);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
     }
-    @Override public void onSurfaceChanged(GL10 unused,int w,int h) {
-      width=w;height=h;GLES20.glViewport(0,0,w,h);
-      Matrix.perspectiveM(projection,0,75f,w/(float)Math.max(1,h),0.1f,100f);
+
+    @Override public void onSurfaceChanged(GL10 unused, int w, int h) {
+      width = w;
+      height = h;
+      GLES20.glViewport(0, 0, w, h);
     }
+
+    private void drawSphere(int eye, int eyeW, boolean useStereo) {
+      GLES20.glUseProgram(sceneProgram);
+      vertices.position(0);
+      uvs.position(0);
+      GLES20.glEnableVertexAttribArray(scenePosLoc);
+      GLES20.glVertexAttribPointer(scenePosLoc, 3, GLES20.GL_FLOAT, false, 0, vertices);
+      GLES20.glEnableVertexAttribArray(sceneUvLoc);
+      GLES20.glVertexAttribPointer(sceneUvLoc, 2, GLES20.GL_FLOAT, false, 0, uvs);
+      GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+      GLES20.glUniform1i(sceneTexLoc, 0);
+
+      Matrix.perspectiveM(eyeProj, 0, 75f, eyeW / (float) Math.max(1, height), 0.1f, 100f);
+      if (useStereo) {
+        float offset = (eye == 0 ? 1f : -1f) * (ipdMm / 2000f);
+        Matrix.setIdentityM(eyeShift, 0);
+        Matrix.translateM(eyeShift, 0, offset, 0f, 0f);
+        Matrix.multiplyMM(eyeView, 0, eyeShift, 0, view, 0);
+      } else {
+        System.arraycopy(view, 0, eyeView, 0, 16);
+      }
+      Matrix.multiplyMM(mvp, 0, eyeProj, 0, eyeView, 0);
+      GLES20.glUniformMatrix4fv(sceneMvpLoc, 1, false, mvp, 0);
+      GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount);
+
+      GLES20.glDisableVertexAttribArray(scenePosLoc);
+      GLES20.glDisableVertexAttribArray(sceneUvLoc);
+    }
+
+    private void drawDistortedEye(int eye, int eyeW, float k1, float k2, float shift) {
+      GLES20.glUseProgram(distortionProgram);
+      quadVertices.position(0);
+      quadUvs.position(0);
+      GLES20.glEnableVertexAttribArray(distPosLoc);
+      GLES20.glVertexAttribPointer(distPosLoc, 2, GLES20.GL_FLOAT, false, 0, quadVertices);
+      GLES20.glEnableVertexAttribArray(distUvLoc);
+      GLES20.glVertexAttribPointer(distUvLoc, 2, GLES20.GL_FLOAT, false, 0, quadUvs);
+
+      GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, eyeColorTex);
+      GLES20.glUniform1i(distSceneLoc, 0);
+      GLES20.glUniform1f(distK1Loc, k1);
+      GLES20.glUniform1f(distK2Loc, k2);
+
+      float minDim = Math.max(1f, Math.min(eyeW, height));
+      GLES20.glUniform2f(distAspectLoc, eyeW / minDim, height / minDim);
+      float centerX = eye == 0 ? (0.5f + shift) : (0.5f - shift);
+      GLES20.glUniform2f(distCenterLoc, centerX, 0.5f);
+      GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6);
+
+      GLES20.glDisableVertexAttribArray(distPosLoc);
+      GLES20.glDisableVertexAttribArray(distUvLoc);
+    }
+
     @Override public void onDrawFrame(GL10 unused) {
-      GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
-      if(needsTexture) {
-        synchronized(this) {
+      if (needsTexture) {
+        synchronized (this) {
           Bitmap image = panoramaBitmap;
-          if(image != null && !image.isRecycled()) {
+          if (image != null && !image.isRecycled()) {
             upload(image);
             needsTexture = false;
             host.runOnUiThread(() -> {
@@ -376,36 +779,66 @@ public class MainActivity extends Activity implements SensorEventListener {
           }
         }
       }
+      if (sceneProgram == 0 || width <= 0 || height <= 0) {
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        return;
+      }
+
       // current and center are full 3-axis orientation matrices. Never
       // extract/clamp yaw: the matrix preserves continuous 360-degree turns.
       // Sensor-to-world is orthonormal, so transpose is its true inverse.
       // center is captured only on the first sensor sample or button press.
-      Matrix.transposeM(inverse,0,current,0);
-      Matrix.multiplyMM(view,0,inverse,0,center,0);
-      GLES20.glUseProgram(program);
-      int pos=GLES20.glGetAttribLocation(program,"aPosition"), uv=GLES20.glGetAttribLocation(program,"aTex");
-      int matrix=GLES20.glGetUniformLocation(program,"uMvp");
-      int distortion=GLES20.glGetUniformLocation(program,"uK");
-      vertices.position(0); uvs.position(0);
-      GLES20.glEnableVertexAttribArray(pos); GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,vertices);
-      GLES20.glEnableVertexAttribArray(uv); GLES20.glVertexAttribPointer(uv,2,GLES20.GL_FLOAT,false,0,uvs);
-      GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
-      GLES20.glUniform1i(GLES20.glGetUniformLocation(program,"uTexture"),0);
-      int eyes=stereo?2:1, ew=stereo?Math.max(1,width/2):width;
-      for(int eye=0;eye<eyes;eye++) {
-        GLES20.glViewport(stereo?eye*ew:0,0,ew,height);
-        float[] proj=new float[16], eyeView=new float[16];
-        Matrix.perspectiveM(proj,0,75f,ew/(float)Math.max(1,height),0.1f,100f);
-        System.arraycopy(view,0,eyeView,0,16);
-        float offset=stereo?(eye==0?-1f:1f)*(ipdMm/2000f):0f;
-        Matrix.translateM(eyeView,0,offset,0f,0f);
-        Matrix.multiplyMM(mvp,0,proj,0,eyeView,0);
-        GLES20.glUniformMatrix4fv(matrix,1,false,mvp,0);
-        GLES20.glUniform1f(distortion,stereo?(barrelStrength/100f)*0.35f:0.0f);
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vertexCount);
+      Matrix.transposeM(inverse, 0, current, 0);
+      Matrix.multiplyMM(view, 0, inverse, 0, center, 0);
+
+      boolean useStereo = stereo;
+      int eyeW = useStereo ? Math.max(1, width / 2) : width;
+
+      if (useStereo && distortionProgram != 0 && ensureEyeFbo(eyeW, height)) {
+        DisplayMetrics dm = host.getResources().getDisplayMetrics();
+        float xdpi = dm.xdpi > 50f ? dm.xdpi : dm.densityDpi;
+        float ipdPx = ipdMm * (xdpi / 25.4f);
+        float shift = (eyeW - ipdPx) * 0.5f / Math.max(1f, eyeW);
+        shift = Math.max(-0.12f, Math.min(0.12f, shift));
+
+        float strength = barrelStrength / 100f;
+        float k1 = strength * 0.36f;
+        float k2 = strength * 0.14f;
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glViewport(0, 0, width, height);
+        GLES20.glClearColor(0f, 0f, 0f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+
+        for (int eye = 0; eye < 2; eye++) {
+          // 1. Render undistorted eye scene into offscreen FBO.
+          GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, eyeFbo);
+          GLES20.glViewport(0, 0, eyeW, height);
+          GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+          GLES20.glClearColor(0.01f, 0.025f, 0.04f, 1f);
+          GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+          drawSphere(eye, eyeW, true);
+
+          // 2. Present barrel pre-distorted eye onto screen half.
+          GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+          GLES20.glViewport(eye * eyeW, 0, eyeW, height);
+          GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+          drawDistortedEye(eye, eyeW, k1, k2, shift);
+        }
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glViewport(0, 0, width, height);
+      } else {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glClearColor(0.01f, 0.025f, 0.04f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        int eyes = useStereo ? 2 : 1;
+        for (int eye = 0; eye < eyes; eye++) {
+          GLES20.glViewport(useStereo ? eye * eyeW : 0, 0, eyeW, height);
+          drawSphere(eye, eyeW, useStereo);
+        }
+        GLES20.glViewport(0, 0, width, height);
       }
-      GLES20.glViewport(0,0,width,height);
-      GLES20.glDisableVertexAttribArray(pos); GLES20.glDisableVertexAttribArray(uv);
     }
   }
 }
