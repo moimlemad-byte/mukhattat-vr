@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
+import android.widget.LinearLayout;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import java.io.File;
@@ -45,8 +46,10 @@ public class MainActivity extends Activity implements SensorEventListener {
   private TextView status;
   private ProgressBar loading;
   private Button glassesButton, exitGlasses, centerButton;
-  private SeekBar ipdSeek;
-  private TextView ipdLabel;
+  private SeekBar ipdSeek, distortionSeek;
+  private TextView ipdLabel, distortionLabel;
+  private LinearLayout opticsPanel;
+  private View eyeDivider;
   private SharedPreferences prefs;
 
   @Override public void onCreate(Bundle state) {
@@ -95,27 +98,56 @@ public class MainActivity extends Activity implements SensorEventListener {
     FrameLayout.LayoutParams gbp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
     gbp.setMargins(8,8,18,18); root.addView(glassesButton,gbp);
     glassesButton.setOnClickListener(v -> setGlassesMode(true));
-    ipdLabel = new TextView(this); ipdLabel.setTextColor(0xffffffff); ipdLabel.setTextSize(12);
-    ipdLabel.setPadding(10,4,10,4); ipdLabel.setBackgroundColor(0x99081720);
-    FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
-    ilp.setMargins(14,12,0,0); root.addView(ipdLabel,ilp);
-    ipdSeek = new SeekBar(this); ipdSeek.setMax(27);
-    ipdSeek.setProgress(Math.max(0,Math.min(27,prefs.getInt("ipd",64)-48)));
-    FrameLayout.LayoutParams isp = new FrameLayout.LayoutParams(220,48,Gravity.TOP|Gravity.START);
-    isp.setMargins(14,40,0,0); root.addView(ipdSeek,isp);
+    opticsPanel = new LinearLayout(this);
+    opticsPanel.setOrientation(LinearLayout.VERTICAL);
+    opticsPanel.setPadding(14,10,14,10);
+    opticsPanel.setBackgroundColor(0xdd081720);
+    FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(dp(280),-2,Gravity.TOP|Gravity.START);
+    panelParams.setMargins(dp(12),dp(12),dp(12),0);
+    root.addView(opticsPanel,panelParams);
+
+    ipdLabel = new TextView(this); ipdLabel.setTextColor(0xffffffff); ipdLabel.setTextSize(13);
+    opticsPanel.addView(ipdLabel,new LinearLayout.LayoutParams(-1,-2));
+    ipdSeek = new SeekBar(this); ipdSeek.setMax(20);
+    int savedIpd=Math.max(54,Math.min(74,prefs.getInt("ipd",63)));
+    ipdSeek.setProgress(savedIpd-54);
+    opticsPanel.addView(ipdSeek,new LinearLayout.LayoutParams(-1,dp(42)));
     ipdSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
       public void onProgressChanged(SeekBar b,int p,boolean user) {
-        int mm=48+p; ipdLabel.setText("المسافة بين العينين: "+mm+" مم");
+        int mm=54+p; ipdLabel.setText("المسافة بين العينين: "+mm+" مم");
         renderer.setIpd(mm); if(user) prefs.edit().putInt("ipd",mm).apply();
       }
       public void onStartTrackingTouch(SeekBar b) {}
       public void onStopTrackingTouch(SeekBar b) {}
     });
-    renderer.setIpd(prefs.getInt("ipd",64)); ipdLabel.setText("المسافة بين العينين: "+prefs.getInt("ipd",64)+" مم");
-    exitGlasses = new Button(this); exitGlasses.setText("خروج من وضع النظارة"); exitGlasses.setTextSize(11);
+    renderer.setIpd(savedIpd); ipdLabel.setText("المسافة بين العينين: "+savedIpd+" مم");
+
+    distortionLabel = new TextView(this); distortionLabel.setTextColor(0xffffffff); distortionLabel.setTextSize(13);
+    opticsPanel.addView(distortionLabel,new LinearLayout.LayoutParams(-1,-2));
+    distortionSeek = new SeekBar(this); distortionSeek.setMax(100);
+    int savedDistortion=Math.max(0,Math.min(100,prefs.getInt("barrel_strength",45)));
+    distortionSeek.setProgress(savedDistortion);
+    opticsPanel.addView(distortionSeek,new LinearLayout.LayoutParams(-1,dp(42)));
+    distortionSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      public void onProgressChanged(SeekBar b,int p,boolean user) {
+        distortionLabel.setText("قوة تصحيح العدسات: "+p+"%");
+        renderer.setBarrelStrength(p); if(user) prefs.edit().putInt("barrel_strength",p).apply();
+      }
+      public void onStartTrackingTouch(SeekBar b) {}
+      public void onStopTrackingTouch(SeekBar b) {}
+    });
+    renderer.setBarrelStrength(savedDistortion);
+    distortionLabel.setText("قوة تصحيح العدسات: "+savedDistortion+"%");
+
+    exitGlasses = new Button(this); exitGlasses.setText("خروج"); exitGlasses.setTextSize(11);
+    exitGlasses.setMinWidth(0); exitGlasses.setMinimumWidth(0); exitGlasses.setPadding(dp(8),0,dp(8),0);
     exitGlasses.setOnClickListener(v -> setGlassesMode(false));
-    FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-    ep.topMargin=8; root.addView(exitGlasses,ep); exitGlasses.setVisibility(View.GONE);
+    FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(dp(64),dp(38),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+    ep.topMargin=dp(6); root.addView(exitGlasses,ep); exitGlasses.setVisibility(View.GONE);
+
+    eyeDivider = new View(this); eyeDivider.setBackgroundColor(0x99ffffff);
+    FrameLayout.LayoutParams dividerParams = new FrameLayout.LayoutParams(dp(1),-1,Gravity.CENTER);
+    root.addView(eyeDivider,dividerParams); eyeDivider.setVisibility(View.GONE);
     setContentView(root);
 
     sensors = (SensorManager)getSystemService(SENSOR_SERVICE);
