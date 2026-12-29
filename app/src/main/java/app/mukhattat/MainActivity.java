@@ -23,6 +23,9 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
+import android.widget.SeekBar;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.HttpURLConnection;
@@ -41,9 +44,15 @@ public class MainActivity extends Activity implements SensorEventListener {
   private Sensor rotationSensor;
   private TextView status;
   private ProgressBar loading;
+  private Button glassesButton, exitGlasses;
+  private SeekBar ipdSeek;
+  private TextView ipdLabel;
+  private SharedPreferences prefs;
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
+    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    prefs = getSharedPreferences("vr_settings", MODE_PRIVATE);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(
       View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
@@ -80,6 +89,32 @@ public class MainActivity extends Activity implements SensorEventListener {
     FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
     bottom.bottomMargin = 18;
     root.addView(center, bottom);
+    glassesButton = new Button(this);
+    glassesButton.setText("وضع النظارة");
+    FrameLayout.LayoutParams gbp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
+    gbp.setMargins(8,8,18,18); root.addView(glassesButton,gbp);
+    glassesButton.setOnClickListener(v -> setGlassesMode(true));
+    ipdLabel = new TextView(this); ipdLabel.setTextColor(0xffffffff); ipdLabel.setTextSize(12);
+    ipdLabel.setPadding(10,4,10,4); ipdLabel.setBackgroundColor(0x99081720);
+    FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
+    ilp.setMargins(14,12,0,0); root.addView(ipdLabel,ilp);
+    ipdSeek = new SeekBar(this); ipdSeek.setMax(27);
+    ipdSeek.setProgress(Math.max(0,Math.min(27,prefs.getInt("ipd",64)-48)));
+    FrameLayout.LayoutParams isp = new FrameLayout.LayoutParams(220,48,Gravity.TOP|Gravity.START);
+    isp.setMargins(14,40,0,0); root.addView(ipdSeek,isp);
+    ipdSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      public void onProgressChanged(SeekBar b,int p,boolean user) {
+        int mm=48+p; ipdLabel.setText("المسافة بين العينين: "+mm+" مم");
+        renderer.setIpd(mm); if(user) prefs.edit().putInt("ipd",mm).apply();
+      }
+      public void onStartTrackingTouch(SeekBar b) {}
+      public void onStopTrackingTouch(SeekBar b) {}
+    });
+    renderer.setIpd(prefs.getInt("ipd",64)); ipdLabel.setText("المسافة بين العينين: "+prefs.getInt("ipd",64)+" مم");
+    exitGlasses = new Button(this); exitGlasses.setText("خروج من وضع النظارة"); exitGlasses.setTextSize(11);
+    exitGlasses.setOnClickListener(v -> setGlassesMode(false));
+    FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+    ep.topMargin=8; root.addView(exitGlasses,ep); exitGlasses.setVisibility(View.GONE);
     setContentView(root);
 
     sensors = (SensorManager)getSystemService(SENSOR_SERVICE);
@@ -117,6 +152,14 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
       }
     }, "bundled-panorama-decode").start();
+  }
+
+  private void setGlassesMode(boolean enabled) {
+    renderer.setStereo(enabled);
+    int v=enabled?View.GONE:View.VISIBLE;
+    status.setVisibility(v); center.setVisibility(v); glassesButton.setVisibility(v);
+    ipdSeek.setVisibility(v); ipdLabel.setVisibility(v);
+    exitGlasses.setVisibility(enabled?View.VISIBLE:View.GONE);
   }
 
   @Override protected void onResume() {
@@ -179,8 +222,9 @@ public class MainActivity extends Activity implements SensorEventListener {
       "attribute vec3 aPosition; attribute vec2 aTex; uniform mat4 uMvp; varying vec2 vTex;" +
       "void main(){vTex=aTex;gl_Position=uMvp*vec4(aPosition,1.0);}";
     private static final String FRAG =
-      "precision mediump float; varying vec2 vTex; uniform sampler2D uTexture;" +
-      "void main(){gl_FragColor=texture2D(uTexture,vec2(vTex.x,1.0-vTex.y));}";
+      "precision highp float; varying vec2 vTex; uniform sampler2D uTexture; uniform vec2 uLensCenter; uniform float uK;" +
+      "void main(){vec2 p=vTex-uLensCenter; float r2=dot(p,p); vec2 uv=uLensCenter+p*(1.0+uK*r2+0.22*r2*r2); " +
+      "if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) gl_FragColor=vec4(0.0,0.0,0.0,1.0); else gl_FragColor=texture2D(uTexture,vec2(uv.x,1.0-uv.y));}";
     private FloatBuffer vertices, uvs;
     private int program, texture;
     private int vertexCount;
@@ -189,6 +233,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private final float[] center = new float[16], inverse = new float[16];
     private final float[] view = new float[16], mvp = new float[16];
     private boolean hasRotation = false;
+    private volatile boolean stereo=false;
+    private volatile int ipdMm=64;
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
     private final MainActivity host;
@@ -225,6 +271,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       System.arraycopy(m,0,current,0,16);
       if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
     }
+    void setStereo(boolean value) { stereo=value; }
+    void setIpd(int value) { ipdMm=Math.max(48,Math.min(75,value)); }
     synchronized void recenter() {
       System.arraycopy(current,0,center,0,16);
     }
@@ -287,18 +335,30 @@ public class MainActivity extends Activity implements SensorEventListener {
       // center is captured only on the first sensor sample or button press.
       Matrix.transposeM(inverse,0,current,0);
       Matrix.multiplyMM(view,0,inverse,0,center,0);
-      Matrix.multiplyMM(mvp,0,projection,0,view,0);
       GLES20.glUseProgram(program);
-      int pos=GLES20.glGetAttribLocation(program,"aPosition");
-      int uv=GLES20.glGetAttribLocation(program,"aTex");
-      int matrix=GLES20.glGetUniformLocation(program,"uMvp");
-      GLES20.glUniformMatrix4fv(matrix,1,false,mvp,0);
+      int pos=GLES20.glGetAttribLocation(program,"aPosition"), uv=GLES20.glGetAttribLocation(program,"aTex");
+      int matrix=GLES20.glGetUniformLocation(program,"uMvp"), lens=GLES20.glGetUniformLocation(program,"uLensCenter");
+      int distortion=GLES20.glGetUniformLocation(program,"uK");
       vertices.position(0); uvs.position(0);
       GLES20.glEnableVertexAttribArray(pos); GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,vertices);
       GLES20.glEnableVertexAttribArray(uv); GLES20.glVertexAttribPointer(uv,2,GLES20.GL_FLOAT,false,0,uvs);
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
       GLES20.glUniform1i(GLES20.glGetUniformLocation(program,"uTexture"),0);
-      GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vertexCount);
+      int eyes=stereo?2:1, ew=stereo?Math.max(1,width/2):width;
+      for(int eye=0;eye<eyes;eye++) {
+        GLES20.glViewport(stereo?eye*ew:0,0,ew,height);
+        float[] proj=new float[16], eyeView=new float[16];
+        Matrix.perspectiveM(proj,0,75f,ew/(float)Math.max(1,height),0.1f,100f);
+        System.arraycopy(view,0,eyeView,0,16);
+        float offset=stereo?(eye==0?-1f:1f)*(ipdMm/2000f):0f;
+        Matrix.translateM(eyeView,0,offset,0f,0f);
+        Matrix.multiplyMM(mvp,0,proj,0,eyeView,0);
+        GLES20.glUniformMatrix4fv(matrix,1,false,mvp,0);
+        GLES20.glUniform2f(lens,stereo?(eye==0?0.48f:0.52f):0.5f,0.5f);
+        GLES20.glUniform1f(distortion,0.18f);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vertexCount);
+      }
+      GLES20.glViewport(0,0,width,height);
       GLES20.glDisableVertexAttribArray(pos); GLES20.glDisableVertexAttribArray(uv);
     }
   }
