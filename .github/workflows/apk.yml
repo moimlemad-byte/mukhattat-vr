@@ -16,6 +16,25 @@ jobs:
           gradle-version: '8.7'
       - name: Extract uploaded project archive
         run: if [ -f mukhattat-vr.zip ]; then unzip -o mukhattat-vr.zip; fi
+      - name: Download and bundle Poly Haven CC0 panorama
+        run: |
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 \
+            'https://upload.wikimedia.org/wikipedia/commons/f/f6/Forest_slope_-_Panorama_%28Andreas_Mischok_via_Poly_Haven%29.jpg' \
+            -o /tmp/forest_slope_source.jpg
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from PIL import Image
+          src = Image.open('/tmp/forest_slope_source.jpg').convert('RGB')
+          if src.size != (8192, 4096):
+              raise SystemExit(f'Unexpected source dimensions: {src.size}')
+          src.resize((4096, 2048), Image.Resampling.LANCZOS).save(
+              'app/src/main/assets/forest_slope.jpg', 'JPEG', quality=92, optimize=True)
+          check = Image.open('app/src/main/assets/forest_slope.jpg')
+          assert check.size == (4096, 2048)
+          print('Bundled panorama:', check.size, 'bytes:', __import__('os').path.getsize('app/src/main/assets/forest_slope.jpg'))
+          PY
+          printf '%s\n' 'Forest Slope panorama by Andreas Mischok, sourced from Poly Haven.' 'License: CC0 1.0 Universal.' 'Source: https://polyhaven.com/a/forest_slope' > app/src/main/assets/forest_slope_license.txt
       - name: Verify app version
         run: grep -R --include='*.gradle' --include='*.gradle.kts' --include='AndroidManifest.xml' 'versionName' app
       - name: Build debug APK
