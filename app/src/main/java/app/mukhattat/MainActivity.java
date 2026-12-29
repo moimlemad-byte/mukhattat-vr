@@ -155,12 +155,23 @@ public class MainActivity extends Activity implements SensorEventListener {
     }, "bundled-panorama-decode").start();
   }
 
+  private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+
   private void setGlassesMode(boolean enabled) {
     renderer.setStereo(enabled);
     int v=enabled?View.GONE:View.VISIBLE;
     status.setVisibility(v); centerButton.setVisibility(v); glassesButton.setVisibility(v);
-    ipdSeek.setVisibility(v); ipdLabel.setVisibility(v);
+    opticsPanel.setVisibility(v);
+    eyeDivider.setVisibility(enabled?View.VISIBLE:View.GONE);
     exitGlasses.setVisibility(enabled?View.VISIBLE:View.GONE);
+    if(enabled) exitGlasses.postDelayed(() -> { if(isGlassesMode()) exitGlasses.setVisibility(View.GONE); }, 3500);
+  }
+
+  private boolean isGlassesMode() { return renderer != null && renderer.isStereo(); }
+
+  @Override public void onBackPressed() {
+    if(isGlassesMode()) { setGlassesMode(false); return; }
+    super.onBackPressed();
   }
 
   @Override protected void onResume() {
@@ -220,12 +231,12 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private static class PanoramaRenderer implements GLSurfaceView.Renderer {
     private static final String VERT =
-      "attribute vec3 aPosition; attribute vec2 aTex; uniform mat4 uMvp; varying vec2 vTex;" +
-      "void main(){vTex=aTex;gl_Position=uMvp*vec4(aPosition,1.0);}";
+      "attribute vec3 aPosition; attribute vec2 aTex; uniform mat4 uMvp; uniform float uK; varying vec2 vTex;" +
+      "void main(){vTex=aTex; vec4 clip=uMvp*vec4(aPosition,1.0); vec2 p=clip.xy/clip.w; float r2=dot(p,p); " +
+      "p*=1.0+uK*r2; clip.xy=p*clip.w; gl_Position=clip;}";
     private static final String FRAG =
-      "precision highp float; varying vec2 vTex; uniform sampler2D uTexture; uniform vec2 uLensCenter; uniform float uK;" +
-      "void main(){vec2 p=vTex-uLensCenter; float r2=dot(p,p); vec2 uv=uLensCenter+p*(1.0+uK*r2+0.22*r2*r2); " +
-      "if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) gl_FragColor=vec4(0.0,0.0,0.0,1.0); else gl_FragColor=texture2D(uTexture,vec2(uv.x,1.0-uv.y));}";
+      "precision mediump float; varying vec2 vTex; uniform sampler2D uTexture;" +
+      "void main(){gl_FragColor=texture2D(uTexture,vec2(vTex.x,1.0-vTex.y));}";
     private FloatBuffer vertices, uvs;
     private int program, texture;
     private int vertexCount;
@@ -235,7 +246,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private final float[] view = new float[16], mvp = new float[16];
     private boolean hasRotation = false;
     private volatile boolean stereo=false;
-    private volatile int ipdMm=64;
+    private volatile int ipdMm=63;
+    private volatile int barrelStrength=45;
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
     private final MainActivity host;
@@ -273,7 +285,9 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
     }
     void setStereo(boolean value) { stereo=value; }
-    void setIpd(int value) { ipdMm=Math.max(48,Math.min(75,value)); }
+    boolean isStereo() { return stereo; }
+    void setIpd(int value) { ipdMm=Math.max(54,Math.min(74,value)); }
+    void setBarrelStrength(int value) { barrelStrength=Math.max(0,Math.min(100,value)); }
     synchronized void recenter() {
       System.arraycopy(current,0,center,0,16);
     }
@@ -338,7 +352,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       Matrix.multiplyMM(view,0,inverse,0,center,0);
       GLES20.glUseProgram(program);
       int pos=GLES20.glGetAttribLocation(program,"aPosition"), uv=GLES20.glGetAttribLocation(program,"aTex");
-      int matrix=GLES20.glGetUniformLocation(program,"uMvp"), lens=GLES20.glGetUniformLocation(program,"uLensCenter");
+      int matrix=GLES20.glGetUniformLocation(program,"uMvp");
       int distortion=GLES20.glGetUniformLocation(program,"uK");
       vertices.position(0); uvs.position(0);
       GLES20.glEnableVertexAttribArray(pos); GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,vertices);
@@ -355,8 +369,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         Matrix.translateM(eyeView,0,offset,0f,0f);
         Matrix.multiplyMM(mvp,0,proj,0,eyeView,0);
         GLES20.glUniformMatrix4fv(matrix,1,false,mvp,0);
-        GLES20.glUniform2f(lens,stereo?(eye==0?0.48f:0.52f):0.5f,0.5f);
-        GLES20.glUniform1f(distortion,stereo?0.18f:0.0f);
+        GLES20.glUniform1f(distortion,stereo?(barrelStrength/100f)*0.35f:0.0f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vertexCount);
       }
       GLES20.glViewport(0,0,width,height);
