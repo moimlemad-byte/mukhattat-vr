@@ -81,6 +81,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private float touchLastX, touchLastY, touchYaw, touchPitch;
   private View eyeDivider;
   private SharedPreferences prefs;
+  private YouTubeFloatingWindow youtubeWindow;
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -291,12 +292,27 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout setBtn=makeToolbarButton(R.drawable.ic_toolbar_settings,"الإعدادات");
     LinearLayout recBtn=makeToolbarButton(R.drawable.ic_toolbar_recenter,"توسيط");
     LinearLayout vrBtn=makeToolbarButton(R.drawable.ic_toolbar_glasses,"النظارة");
-    toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn};
+    LinearLayout youtubeBtn=makeToolbarButton(R.drawable.ic_toolbar_youtube,"يوتيوب");
+    toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,youtubeBtn};
     for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
     envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
     setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
     recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
-    vrBtn.setOnClickListener(v->setGlassesMode(true)); setToolbarSelection(envBtn);
+    vrBtn.setOnClickListener(v->setGlassesMode(true));
+    youtubeWindow = new YouTubeFloatingWindow(this, root, () -> {
+      if (toolRail != null && !isGlassesMode()) {
+        toolRail.setVisibility(View.VISIBLE);
+        setToolbarSelection(envBtn);
+      }
+    });
+    youtubeBtn.setOnClickListener(v -> {
+      settingsScroll.setVisibility(View.GONE);
+      environmentsPanel.setVisibility(View.GONE);
+      setToolbarSelection(null);
+      toolRail.setVisibility(View.GONE);
+      youtubeWindow.show();
+    });
+    setToolbarSelection(envBtn);
     gl.setLongClickable(true); gl.setOnLongClickListener(v->{if(isGlassesMode()){setGlassesMode(false);return true;}return false;});
     gl.setOnTouchListener((view,event)->{
       if(!touchControl||isGlassesMode())return false;
@@ -535,6 +551,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
   private void setGlassesMode(boolean enabled) {
+    if (enabled && youtubeWindow != null && youtubeWindow.isOpen()) youtubeWindow.close();
     renderer.setStereo(enabled);
     if(status!=null)status.setVisibility(View.GONE);
     if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
@@ -581,6 +598,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override public void onBackPressed() {
+    if (youtubeWindow != null && youtubeWindow.isOpen()) { youtubeWindow.close(); return; }
     if (isGlassesMode()) { setGlassesMode(false); return; }
     if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) { settingsScroll.setVisibility(View.GONE); setToolbarSelection(null); return; }
     if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) { environmentsPanel.setVisibility(View.GONE); setToolbarSelection(null); return; }
@@ -595,6 +613,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override protected void onPause() {
+    if (youtubeWindow != null && youtubeWindow.isOpen()) youtubeWindow.close();
     if (sensors != null) sensors.unregisterListener(this);
     if (gl != null) gl.onPause();
     super.onPause();
