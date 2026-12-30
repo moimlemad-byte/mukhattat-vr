@@ -77,6 +77,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     prefs = getSharedPreferences("vr_settings", MODE_PRIVATE);
     touchControl = prefs.getBoolean("touch_control", false);
+    selectedEnvironment = prefs.getString("environment", "forest_slope");
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(
       View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
@@ -317,6 +318,17 @@ public class MainActivity extends Activity implements SensorEventListener {
     resetTool.setText("إعادة ضبط إعدادات التحكم والعدسات");
     resetTool.setOnClickListener(v -> { prefs.edit().clear().apply(); setTouchControl(false); ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM); distortionSeek.setProgress(BARREL_DEFAULT_PCT); renderer.recenter(); controlTool.setText("التحكم: الجيروسكوب"); recenterView(); });
     settingsPanel.addView(resetTool, new LinearLayout.LayoutParams(-1, dp(46)));
+    TextView envTitle = new TextView(this); envTitle.setText("البيئات المحفوظة"); envTitle.setTextColor(0xff65dcff); envTitle.setTextSize(14);
+    settingsPanel.addView(envTitle, new LinearLayout.LayoutParams(-1, dp(34)));
+    Button nightEnv = makeToolButton("", "ليل مفتوح"); nightEnv.setText("ليل • Dikhololo");
+    nightEnv.setOnClickListener(v -> selectEnvironment("dikhololo_night"));
+    settingsPanel.addView(nightEnv, new LinearLayout.LayoutParams(-1, dp(42)));
+    Button campEnv = makeToolButton("", "مخيم ليلي"); campEnv.setText("مخيم • Sabie Tent");
+    campEnv.setOnClickListener(v -> selectEnvironment("sabie_tent"));
+    settingsPanel.addView(campEnv, new LinearLayout.LayoutParams(-1, dp(42)));
+    Button forestEnv = makeToolButton("", "غابة خضراء بضباب"); forestEnv.setText("غابة ضبابية • Misty Pines");
+    forestEnv.setOnClickListener(v -> selectEnvironment("misty_pines"));
+    settingsPanel.addView(forestEnv, new LinearLayout.LayoutParams(-1, dp(42)));
     settingsPanel.setVisibility(View.GONE);
     opticsPanel.setVisibility(View.GONE);
     gl.setOnTouchListener((view, event) -> {
@@ -392,7 +404,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inPreferredConfig = Bitmap.Config.RGB_565;
         opts.inScaled = false;
-        bitmap = BitmapFactory.decodeStream(getAssets().open("forest_slope.jpg"), null, opts);
+        bitmap = BitmapFactory.decodeStream(getAssets().open(selectedEnvironment + ".jpg"), null, opts);
         if (bitmap == null || bitmap.getWidth() != 4096 || bitmap.getHeight() != 2048)
           throw new Exception("صورة البيئة المضمنة غير صالحة أو بأبعاد غير متوقعة");
         final Bitmap ready = bitmap;
@@ -405,6 +417,27 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
       }
     }, "bundled-panorama-decode").start();
+  }
+
+  private void selectEnvironment(String name) {
+    if (name == null || name.equals(selectedEnvironment)) return;
+    selectedEnvironment = name;
+    prefs.edit().putString("environment", name).apply();
+    status.setText("جارٍ تبديل البيئة..."); loading.setVisibility(View.VISIBLE);
+    new Thread(() -> {
+      Bitmap bitmap = null;
+      try {
+        BitmapFactory.Options opts = new BitmapFactory.Options(); opts.inPreferredConfig = Bitmap.Config.RGB_565; opts.inScaled = false;
+        bitmap = BitmapFactory.decodeStream(getAssets().open(name + ".jpg"), null, opts);
+        if (bitmap == null || bitmap.getWidth() != 4096 || bitmap.getHeight() != 2048) throw new Exception("Invalid panorama");
+        renderer.setPanorama(bitmap);
+        bitmap = null;
+        runOnUiThread(() -> status.setText("البيئة: " + name + " • Poly Haven CC0"));
+      } catch (Exception e) {
+        if (bitmap != null) bitmap.recycle();
+        runOnUiThread(() -> { loading.setVisibility(View.GONE); status.setText("تعذّر تحميل البيئة المحددة."); });
+      }
+    }, "panorama-" + name).start();
   }
 
   private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
