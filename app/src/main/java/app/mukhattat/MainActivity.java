@@ -85,6 +85,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private String selectedEnvironment = "forest_slope";
   private boolean touchControl = false;
   private float touchLastX, touchLastY, touchYaw, touchPitch;
+  private boolean hudTouching=false;
   private View eyeDivider;
   private SharedPreferences prefs;
   private YoutubeVirtualDisplay youtubeDisplay;
@@ -334,8 +335,17 @@ public class MainActivity extends Activity implements SensorEventListener {
     setToolbarSelection(envBtn);
     gl.setLongClickable(true); gl.setOnLongClickListener(v->{if(isGlassesMode()){setGlassesMode(false);return true;}return false;});
     gl.setOnTouchListener((view,event)->{
+      int action=event.getActionMasked();
+      if(renderer!=null && renderer.isHudVisible()) {
+        float[] hud=renderer.mapHudTouch(event.getX(),event.getY(),view.getWidth(),view.getHeight());
+        if(action==android.view.MotionEvent.ACTION_DOWN && hud!=null){hudTouching=true;return true;}
+        if(hudTouching && (action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_CANCEL)){
+          if(action==android.view.MotionEvent.ACTION_UP && hud!=null) renderer.activateHudAt(hud[0],hud[1]);
+          hudTouching=false;return true;
+        }
+        if(hudTouching && action==android.view.MotionEvent.ACTION_MOVE)return true;
+      }
       if(youtubeRequested) {
-        int action=event.getActionMasked();
         if(isGlassesMode()) {
           if(youtubeDisplay!=null && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_UP)) {
             if(action==android.view.MotionEvent.ACTION_DOWN) youtubeDownTime=event.getDownTime();
@@ -359,9 +369,10 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(!touchControl||isGlassesMode())return false;
       if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){touchLastX=event.getX();touchLastY=event.getY();return true;}
       if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-touchLastX,dy=event.getY()-touchLastY;touchLastX=event.getX();touchLastY=event.getY();
-        touchYaw+=(invertHorizontal?dx:-dx)*0.004f;
-        touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+(invertVertical?dy:-dy)*0.004f));
-        renderer.updateTouchRotation(touchYaw,touchPitch);return true;}
+        float yawDelta=(invertHorizontal?dx:-dx)*0.004f;
+        float pitchDelta=(invertVertical?dy:-dy)*0.004f;
+        touchYaw+=yawDelta;touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+pitchDelta));
+        renderer.updateTouchDelta(yawDelta,pitchDelta);return true;}
       return event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL;
     });
         setContentView(root);
@@ -593,13 +604,14 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private void setGlassesMode(boolean enabled) {
     renderer.setStereo(enabled);
-    if(youtubeControls!=null)youtubeControls.setVisibility(youtubeRequested&&!enabled?View.VISIBLE:View.GONE);
+    if(youtubeControls!=null)youtubeControls.setVisibility(View.GONE);
     if(status!=null)status.setVisibility(View.GONE);
     if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
-    if(toolRail!=null)toolRail.setVisibility(enabled?View.GONE:View.VISIBLE);
+    if(toolRail!=null)toolRail.setVisibility(View.GONE);
     if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
     if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
     if(eyeDivider!=null)eyeDivider.setVisibility(View.GONE);
+    if(renderer!=null)renderer.switchControlMode(enabled);
     if(!enabled&&toolbarButtons!=null)setToolbarSelection(toolbarButtons[0]);
   }
 
@@ -627,15 +639,14 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   private void recenterView() {
-    if (touchControl) { touchYaw=0f; touchPitch=0f; renderer.updateTouchRotation(0f,0f); }
-    else renderer.recenter();
+    touchYaw=0f;touchPitch=0f;renderer.recenter();
   }
 
   private void setTouchControl(boolean enabled) {
     touchControl=enabled; prefs.edit().putBoolean("touch_control",enabled).apply();
     if(sensors!=null) sensors.unregisterListener(this);
     if(!enabled && sensors!=null && rotationSensor!=null && gl!=null && gl.isShown()) sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);
-    if(enabled && renderer!=null) renderer.updateTouchRotation(touchYaw,touchPitch);
+    if(renderer!=null) renderer.switchControlMode(enabled);
   }
 
   private void dispatchYoutubeTouch(int action,float x,float y,long downTime) {
@@ -678,8 +689,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
     if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
     setToolbarSelection(toolbarButtons!=null?toolbarButtons[4]:null);
-    if(youtubeControls!=null)youtubeControls.setVisibility(isGlassesMode()?View.GONE:View.VISIBLE);
+    if(youtubeControls!=null)youtubeControls.setVisibility(View.GONE);
+    if(toolRail!=null)toolRail.setVisibility(View.GONE);
+    if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
+    if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
     if(fpsLabel!=null&&!isGlassesMode())fpsLabel.setVisibility(View.VISIBLE);
+    if(renderer!=null)renderer.setHudVisible(false);
     if(renderer!=null){gl.queueEvent(()->renderer.openYoutubeScreen());gl.requestRender();}
     createYoutubeDisplayIfReady();
   }
@@ -711,6 +726,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(renderer!=null){renderer.closeYoutubeScreen();if(gl!=null)gl.requestRender();}
     if(youtubeControls!=null)youtubeControls.setVisibility(View.GONE);
     if(toolbarButtons!=null)setToolbarSelection(null);
+    if(renderer!=null)renderer.setHudVisible(true);
   }
 
   @Override public void onBackPressed() {
@@ -866,6 +882,13 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile boolean youtubeVisible = false;
     private final float[] youtubeModel = new float[16], youtubeTexMatrix = new float[16];
     private final float[] youtubeTemp = new float[16], youtubeVp = new float[16], youtubeInverseVp = new float[16];
+    private int hudTextureId=0;
+    private Bitmap hudBitmap;
+    private volatile boolean hudDirty=true, hudVisible=true;
+    private int hudMode=0;
+    private final float[] hudModel=new float[16];
+    private long gazeStartNs=0L;
+    private int gazeAction=-1;
     private int scenePosLoc, sceneUvLoc, sceneMvpLoc, sceneTexLoc;
     private int distPosLoc, distUvLoc, distSceneLoc, distK1Loc, distK2Loc, distAspectLoc, distCenterLoc;
     private int eyeFbo, eyeColorTex, eyeDepthRb, fboWidth, fboHeight;
@@ -875,6 +898,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     private final float[] view = new float[16], eyeProj = new float[16], mvp = new float[16];
     private boolean hasRotation = false;
     private volatile boolean stereo = false;
+    private volatile boolean touchMode=false;
+    private final float[] lastSensor=new float[16];
+    private boolean hasSensor=false;
     private volatile int ipdMm = IPD_DEFAULT_MM;
     private volatile int barrelStrength = BARREL_DEFAULT_PCT;
     private volatile boolean needsTexture = true;
@@ -945,30 +971,32 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     synchronized void updateRotation(float[] m) {
-      System.arraycopy(m, 0, current, 0, 16);
-      if (!hasRotation) { System.arraycopy(m, 0, center, 0, 16); hasRotation = true; }
-    }
-    synchronized void updateTouchRotation(float yaw, float pitch) {
-      float[] m=new float[16]; Matrix.setIdentityM(m,0);
-      Matrix.rotateM(m,0,(float)Math.toDegrees(-yaw),0f,1f,0f);
-      Matrix.rotateM(m,0,(float)Math.toDegrees(pitch),1f,0f,0f);
+      System.arraycopy(m,0,lastSensor,0,16);hasSensor=true;
+      if(touchMode)return;
       System.arraycopy(m,0,current,0,16);
-      Matrix.setIdentityM(center,0);
-      if(!hasRotation) hasRotation=true;
+      if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
     }
+    synchronized void switchControlMode(boolean useTouch) {
+      if(touchMode==useTouch)return;
+      if(useTouch){Matrix.transposeM(inverse,0,current,0);Matrix.multiplyMM(view,0,inverse,0,center,0);Matrix.setIdentityM(current,0);System.arraycopy(view,0,center,0,16);touchMode=true;}
+      else{if(hasSensor){float[] preservedView=center.clone();System.arraycopy(lastSensor,0,current,0,16);Matrix.multiplyMM(center,0,current,0,preservedView,0);}touchMode=false;}
+    }
+    synchronized void updateTouchDelta(float yaw,float pitch) {
+      if(!touchMode)return;Matrix.rotateM(center,0,(float)Math.toDegrees(-yaw),0f,1f,0f);Matrix.rotateM(center,0,(float)Math.toDegrees(pitch),1f,0f,0f);
+    }
+    private synchronized void getView(float[] out) {if(touchMode){System.arraycopy(center,0,out,0,16);return;}Matrix.transposeM(inverse,0,current,0);Matrix.multiplyMM(out,0,inverse,0,center,0);}
     int getMaxTextureSize() { return Math.max(2048, maxTextureSize); }
     boolean isTextureLimitReady() { return textureLimitReady; }
     void setStereo(boolean value) { stereo = value; }
     boolean isStereo() { return stereo; }
     void openYoutubeScreen() {
       synchronized(this) {
-        Matrix.transposeM(inverse,0,current,0);
-        Matrix.multiplyMM(view,0,inverse,0,center,0);
+        getView(view);
         float[] invView=new float[16];
         if(!Matrix.invertM(invView,0,view,0))Matrix.setIdentityM(invView,0);
         float[] local=new float[16];Matrix.setIdentityM(local,0);
         Matrix.translateM(local,0,0f,0f,-3.0f);
-        Matrix.scaleM(local,0,1.40f,0.7875f,1f);
+        Matrix.scaleM(local,0,1.75f,0.984375f,1f);
         Matrix.multiplyMM(youtubeModel,0,invView,0,local,0);
         youtubeVisible=true;
       }
@@ -982,8 +1010,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(!youtubeVisible||viewWidth<=0||viewHeight<=0)return null;
       float[] invCurrent=new float[16],viewNow=new float[16],projection=new float[16];
       float[] vp=new float[16],modelViewProjection=new float[16],inverseMvp=new float[16];
-      Matrix.transposeM(invCurrent,0,current,0);
-      Matrix.multiplyMM(viewNow,0,invCurrent,0,center,0);
+      getView(viewNow);
       Matrix.perspectiveM(projection,0,75f,viewWidth/(float)viewHeight,0.1f,100f);
       Matrix.multiplyMM(vp,0,projection,0,viewNow,0);
       Matrix.multiplyMM(modelViewProjection,0,vp,0,youtubeModel,0);
@@ -1072,6 +1099,9 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
       // The real bundled panorama is uploaded asynchronously when decoding completes.
+      int[] hudIds=new int[1];GLES20.glGenTextures(1,hudIds,0);hudTextureId=hudIds[0];GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);hudDirty=true;
       createYoutubeSurfaceTexture();
     }
 
@@ -1208,8 +1238,35 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glViewport(0, 0, w, h);
     }
 
+    private void drawHud(int eyeW) {
+      if(!hudVisible||hudTextureId==0||sceneProgram==0)return;getView(view);
+      float[] invView=new float[16],local=new float[16],tmp=new float[16];Matrix.invertM(invView,0,view,0);
+      Matrix.setIdentityM(local,0);Matrix.translateM(local,0,0f,-0.72f,-2.25f);Matrix.scaleM(local,0,1.42f,0.42f,1f);Matrix.multiplyMM(hudModel,0,invView,0,local,0);
+      Matrix.multiplyMM(tmp,0,view,0,hudModel,0);Matrix.multiplyMM(mvp,0,eyeProj,0,tmp,0);GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUseProgram(sceneProgram);
+      youtubeVertices.position(0);youtubeUvs.position(0);GLES20.glEnableVertexAttribArray(scenePosLoc);GLES20.glVertexAttribPointer(scenePosLoc,3,GLES20.GL_FLOAT,false,0,youtubeVertices);
+      GLES20.glEnableVertexAttribArray(sceneUvLoc);GLES20.glVertexAttribPointer(sceneUvLoc,2,GLES20.GL_FLOAT,false,0,youtubeUvs);GLES20.glUniformMatrix4fv(sceneMvpLoc,1,false,mvp,0);
+      GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);GLES20.glUniform1i(sceneTexLoc,0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);
+      GLES20.glDisableVertexAttribArray(scenePosLoc);GLES20.glDisableVertexAttribArray(sceneUvLoc);GLES20.glEnable(GLES20.GL_DEPTH_TEST);updateGazeSelection();
+    }
+    private void uploadHud(){
+      if(hudBitmap!=null)hudBitmap.recycle();hudBitmap=Bitmap.createBitmap(1024,256,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(hudBitmap);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+      p.setColor(0xDD111C27);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xAA35C8E8);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.FILL);
+      String[] icons={"◈","⚙","◎","VR","▶"};String[] labels={"البيئات","الإعدادات","توسيط","النظارة","يوتيوب"};
+      for(int i=0;i<5;i++){float x=102.4f+i*204.8f;p.setColor(0xFF35C8E8);canvas.drawCircle(x,94,46,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(46);canvas.drawText(icons[i],x,110,p);p.setTextSize(27);canvas.drawText(labels[i],x,198,p);}
+      if(hudMode==1||hudMode==2){p.setColor(0xEE111C27);canvas.drawRoundRect(80,12,944,238,34,34,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(36);if(hudMode==1){canvas.drawText("اختر البيئة",512,68,p);String[] env={"الغابة","الضباب","المخيم","ليل","Aarfontein"};for(int i=0;i<5;i++)canvas.drawText(env[i],170+i*170,160,p);}else{canvas.drawText("الإعدادات",512,68,p);canvas.drawText("تبديل التحكم: لمس / جيروسكوب",512,142,p);canvas.drawText("إعادة التوسيط",512,198,p);}}
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,hudBitmap,0);hudDirty=false;
+    }
+    void setHudVisible(boolean v){hudVisible=v;hudDirty=true;} boolean isHudVisible(){return hudVisible;}
+    synchronized float[] mapHudTouch(float x,float y,int vw,int vh){return mapPlaneTouch(x,y,vw,vh,hudModel,1.42f,0.42f);}
+    private float[] mapPlaneTouch(float x,float y,int vw,int vh,float[] model,float hw,float hh){if(vw<=0||vh<=0)return null;float[] v=new float[16],pr=new float[16],mv=new float[16],inv=new float[16],a=new float[4],b=new float[4];getView(v);Matrix.perspectiveM(pr,0,75f,vw/(float)vh,.1f,100f);Matrix.multiplyMM(mv,0,pr,0,v,0);Matrix.multiplyMM(mv,0,mv,0,model,0);if(!Matrix.invertM(inv,0,mv,0))return null;float nx=x/(float)vw*2-1,ny=1-y/(float)vh*2;Matrix.multiplyMV(a,0,inv,0,new float[]{nx,ny,-1,1},0);Matrix.multiplyMV(b,0,inv,0,new float[]{nx,ny,1,1},0);if(Math.abs(a[3])<1e-6||Math.abs(b[3])<1e-6)return null;for(int i=0;i<3;i++){a[i]/=a[3];b[i]/=b[3];}float[] n={model[8],model[9],model[10]},o={model[12],model[13],model[14]},d={b[0]-a[0],b[1]-a[1],b[2]-a[2]};float den=d[0]*n[0]+d[1]*n[1]+d[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((o[0]-a[0])*n[0]+(o[1]-a[1])*n[1]+(o[2]-a[2])*n[2])/den;if(t<0)return null;float[] w={a[0]+t*d[0],a[1]+t*d[1],a[2]+t*d[2],1},im=new float[16],h=new float[4];if(!Matrix.invertM(im,0,model,0))return null;Matrix.multiplyMV(h,0,im,0,w,0);if(Math.abs(h[0])>hw||Math.abs(h[1])>hh)return null;return new float[]{(h[0]/hw+1)*512,(1-h[1]/hh)*128};}
+    void activateHudAt(float x,float y){int a=hitHud(x,y);if(a>=0)host.runOnUiThread(()->host.handleHudAction(a));}
+    private int hitHud(float x,float y){if(y>150)return Math.min(4,Math.max(0,(int)(x/204.8f)));if(hudMode==1)return 10+Math.min(4,Math.max(0,(int)((x-80)/172.8f)));if(hudMode==2)return y<165?20:21;return -1;}
+    private void updateGazeSelection(){if(!hudVisible)return;float[] xy=mapGazeToHud();if(xy==null){gazeAction=-1;gazeStartNs=0;return;}int a=hitHud(xy[0],xy[1]);if(a<0){gazeAction=-1;gazeStartNs=0;return;}long now=System.nanoTime();if(a!=gazeAction){gazeAction=a;gazeStartNs=now;}else if(now-gazeStartNs>900_000_000L){gazeStartNs=now+3_000_000_000L;host.runOnUiThread(()->host.handleHudAction(a));}}
+    private float[] mapGazeToHud(){float[] v=new float[16],iv=new float[16],o={0,0,0,1},d={0,-.28f,-1,0},wo=new float[4],wd=new float[4];getView(v);Matrix.invertM(iv,0,v,0);Matrix.multiplyMV(wo,0,iv,0,o,0);Matrix.multiplyMV(wd,0,iv,0,d,0);float[] n={hudModel[8],hudModel[9],hudModel[10]},p={hudModel[12],hudModel[13],hudModel[14]};float den=wd[0]*n[0]+wd[1]*n[1]+wd[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((p[0]-wo[0])*n[0]+(p[1]-wo[1])*n[1]+(p[2]-wo[2])*n[2])/den;if(t<0)return null;float[] pt={wo[0]+t*wd[0],wo[1]+t*wd[1],wo[2]+t*wd[2],1},im=new float[16],loc=new float[4];if(!Matrix.invertM(im,0,hudModel,0))return null;Matrix.multiplyMV(loc,0,im,0,pt,0);if(Math.abs(loc[0])>1.42||Math.abs(loc[1])>.42)return null;return new float[]{(loc[0]/1.42f+1)*512,(1-loc[1]/.42f)*128};}
+
     private void drawYoutubeScreen(int eyeW) {
       if(!youtubeVisible||youtubeProgram==0||youtubeTextureId==0||youtubeSurfaceTexture==null)return;
+      getView(view);
       Matrix.multiplyMM(youtubeTemp,0,view,0,youtubeModel,0);
       Matrix.multiplyMM(mvp,0,eyeProj,0,youtubeTemp,0);
       GLES20.glDisable(GLES20.GL_DEPTH_TEST);
@@ -1253,6 +1310,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glDisableVertexAttribArray(scenePosLoc);
       GLES20.glDisableVertexAttribArray(sceneUvLoc);
       drawYoutubeScreen(eyeW);
+      drawHud(eyeW);
     }
 
     private void drawDistortedEye(int eye, int eyeW, float k1, float k2, float shift) {
@@ -1321,9 +1379,9 @@ public class MainActivity extends Activity implements SensorEventListener {
       // extract/clamp yaw: the matrix preserves continuous 360-degree turns.
       // Sensor-to-world is orthonormal, so transpose is its true inverse.
       // center is captured only on the first sensor sample or button press.
-      Matrix.transposeM(inverse, 0, current, 0);
-      Matrix.multiplyMM(view, 0, inverse, 0, center, 0);
+      getView(view);
 
+      if(hudDirty && hudTextureId!=0) uploadHud();
       if(youtubeFrameAvailable && youtubeSurfaceTexture!=null) {
         youtubeFrameAvailable=false;
         try { youtubeSurfaceTexture.updateTexImage();youtubeSurfaceTexture.getTransformMatrix(youtubeTexMatrix); }
