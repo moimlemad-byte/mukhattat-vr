@@ -305,6 +305,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     toolRail.setBackground(createGlassPill()); toolRail.setElevation(dp(12)); toolRail.setClipToOutline(true);
     FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,dp(92),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
     rp.bottomMargin=dp(20); root.addView(toolRail,rp);
+    toolRail.setVisibility(View.GONE);
     LinearLayout envBtn=makeToolbarButton(R.drawable.ic_toolbar_environments,"البيئات");
     LinearLayout setBtn=makeToolbarButton(R.drawable.ic_toolbar_settings,"الإعدادات");
     LinearLayout recBtn=makeToolbarButton(R.drawable.ic_toolbar_recenter,"توسيط");
@@ -1277,8 +1278,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(!hudVisible||hudTextureId==0||sceneProgram==0)return;getView(view);
       float[] invView=new float[16],local=new float[16],tmp=new float[16];Matrix.invertM(invView,0,view,0);
       Matrix.setIdentityM(local,0);
-      if(youtubeVisible){hudHalfWidth=.72f;hudHalfHeight=.20f;Matrix.translateM(local,0,0f,-1.82f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}
-      else{hudHalfWidth=1.42f;hudHalfHeight=.42f;Matrix.translateM(local,0,0f,-0.72f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}Matrix.multiplyMM(hudModel,0,invView,0,local,0);
+      if(youtubeVisible){hudHalfWidth=.55f;hudHalfHeight=.15f;Matrix.translateM(local,0,0f,-1.82f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}
+      else{hudHalfWidth=.55f;hudHalfHeight=.18f;Matrix.translateM(local,0,0f,-0.72f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}Matrix.multiplyMM(hudModel,0,invView,0,local,0);
       Matrix.multiplyMM(tmp,0,view,0,hudModel,0);Matrix.multiplyMM(mvp,0,eyeProj,0,tmp,0);GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUseProgram(sceneProgram);
       youtubeVertices.position(0);youtubeUvs.position(0);GLES20.glEnableVertexAttribArray(scenePosLoc);GLES20.glVertexAttribPointer(scenePosLoc,3,GLES20.GL_FLOAT,false,0,youtubeVertices);
       GLES20.glEnableVertexAttribArray(sceneUvLoc);GLES20.glVertexAttribPointer(sceneUvLoc,2,GLES20.GL_FLOAT,false,0,youtubeUvs);GLES20.glUniformMatrix4fv(sceneMvpLoc,1,false,mvp,0);
@@ -1288,8 +1289,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private void uploadHud(){
       if(hudBitmap!=null)hudBitmap.recycle();hudBitmap=Bitmap.createBitmap(1024,256,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(hudBitmap);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
       p.setColor(0xDD111C27);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xAA35C8E8);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.FILL);
-      String[] icons={"◈","⚙","◎","VR","▶"};String[] labels={"البيئات","الإعدادات","توسيط","النظارة","يوتيوب"};
-      for(int i=0;i<5;i++){float x=102.4f+i*204.8f;p.setColor(0xFF35C8E8);canvas.drawCircle(x,94,46,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(46);canvas.drawText(icons[i],x,110,p);p.setTextSize(27);canvas.drawText(labels[i],x,198,p);}
+      String[] icons={"◈","⚙","◎","VR","▶"};
+      for(int i=0;i<5;i++){float x=102.4f+i*204.8f;p.setColor(0xFF35C8E8);canvas.drawCircle(x,128,38,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(44);canvas.drawText(icons[i],x,144,p);}
       if(hudMode==1||hudMode==2){p.setColor(0xEE111C27);canvas.drawRoundRect(80,12,944,135,34,34,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(36);if(hudMode==1){canvas.drawText("اختر البيئة",512,48,p);String[] env={"الغابة","الضباب","المخيم","ليل","Aarfontein"};for(int i=0;i<5;i++)canvas.drawText(env[i],170+i*170,112,p);}else{canvas.drawText("الإعدادات",512,48,p);canvas.drawText("تبديل التحكم: لمس / جيروسكوب",512,92,p);canvas.drawText("إعادة التوسيط",512,132,p);}}
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,hudBitmap,0);hudDirty=false;
     }
