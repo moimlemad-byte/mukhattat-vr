@@ -278,7 +278,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     rail.addView(recenterTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
     homeTool.setOnClickListener(v -> settingsPanel.setVisibility(View.GONE));
     settingsTool.setOnClickListener(v -> settingsPanel.setVisibility(settingsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-    recenterTool.setOnClickListener(v -> renderer.recenter());
+    recenterTool.setOnClickListener(v -> recenterView());
     settingsPanel = new LinearLayout(this);
     settingsPanel.setOrientation(LinearLayout.VERTICAL);
     settingsPanel.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -303,7 +303,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsPanel.addView(stereoTool, new LinearLayout.LayoutParams(-1, dp(46)));
     Button resetTool = makeToolButton("", "إعادة الضبط");
     resetTool.setText("إعادة ضبط إعدادات التحكم والعدسات");
-    resetTool.setOnClickListener(v -> { prefs.edit().clear().apply(); setTouchControl(false); ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM); distortionSeek.setProgress(BARREL_DEFAULT_PCT); renderer.recenter(); controlTool.setText("التحكم: الجيروسكوب"); });
+    resetTool.setOnClickListener(v -> { prefs.edit().clear().apply(); setTouchControl(false); ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM); distortionSeek.setProgress(BARREL_DEFAULT_PCT); renderer.recenter(); controlTool.setText("التحكم: الجيروسكوب"); recenterView(); });
     settingsPanel.addView(resetTool, new LinearLayout.LayoutParams(-1, dp(46)));
     settingsPanel.setVisibility(View.GONE);
     opticsPanel.setVisibility(View.GONE);
@@ -426,6 +426,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     b.setTextColor(0xffdff6ff); b.setTextSize(glyph == null || glyph.isEmpty() ? 12 : 22);
     b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setPadding(dp(5),dp(4),dp(5),dp(4));
     b.setBackground(createRoundedBox(0xff102d4b,0xff35c8ef,10)); b.setContentDescription(description); return b;
+  }
+
+  private void recenterView() {
+    if (touchControl) { touchYaw=0f; touchPitch=0f; renderer.updateTouchRotation(0f,0f); }
+    else renderer.recenter();
   }
 
   private void setTouchControl(boolean enabled) {
@@ -621,7 +626,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       Matrix.rotateM(m,0,(float)Math.toDegrees(-yaw),0f,1f,0f);
       Matrix.rotateM(m,0,(float)Math.toDegrees(pitch),1f,0f,0f);
       System.arraycopy(m,0,current,0,16);
-      if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
+      Matrix.setIdentityM(center,0);
+      if(!hasRotation) hasRotation=true;
     }
     void setStereo(boolean value) { stereo = value; }
     boolean isStereo() { return stereo; }
