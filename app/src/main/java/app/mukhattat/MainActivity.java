@@ -1,6 +1,7 @@
 package app.mukhattat;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.SurfaceTexture;
@@ -29,6 +30,10 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
+import android.widget.EditText;
+import android.text.InputType;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
@@ -85,7 +90,9 @@ public class MainActivity extends Activity implements SensorEventListener {
   private YoutubeVirtualDisplay youtubeDisplay;
   private volatile SurfaceTexture youtubeSurfaceTexture;
   private LinearLayout youtubeControls;
-  private Button youtubeBackButton, youtubeCloseButton;
+  private Button youtubeBackButton, youtubeCloseButton, youtubeSearchButton;
+  private long touchLatencyTotalNs = 0L, touchLatencyMaxNs = 0L;
+  private int touchLatencySamples = 0;
   private boolean youtubeRequested = false, youtubeTouching = false;
   private long youtubeDownTime = 0L;
   private float youtubeLastX = 640f, youtubeLastY = 360f;
@@ -311,14 +318,18 @@ public class MainActivity extends Activity implements SensorEventListener {
     youtubeControls.setGravity(Gravity.CENTER); youtubeControls.setPadding(dp(6),dp(5),dp(6),dp(5));
     youtubeControls.setBackground(createGlassPill()); youtubeControls.setElevation(dp(14));
     youtubeBackButton=makeToolButton("","رجوع");
+    youtubeSearchButton=makeToolButton("","بحث");
     youtubeCloseButton=makeToolButton("","إغلاق");
     youtubeControls.addView(youtubeBackButton,new LinearLayout.LayoutParams(dp(82),dp(42)));
+    LinearLayout.LayoutParams searchLp=new LinearLayout.LayoutParams(dp(82),dp(42));searchLp.leftMargin=dp(6);
+    youtubeControls.addView(youtubeSearchButton,searchLp);
     LinearLayout.LayoutParams closeLp=new LinearLayout.LayoutParams(dp(82),dp(42));closeLp.leftMargin=dp(6);
     youtubeControls.addView(youtubeCloseButton,closeLp);
     FrameLayout.LayoutParams ycp=new FrameLayout.LayoutParams(-2,dp(58),Gravity.TOP|Gravity.END);
     ycp.topMargin=dp(12);ycp.setMarginEnd(dp(12));root.addView(youtubeControls,ycp);
     youtubeControls.setVisibility(View.GONE);
     youtubeBackButton.setOnClickListener(v->{if(youtubeDisplay!=null)youtubeDisplay.goBack();});
+    youtubeSearchButton.setOnClickListener(v->showYoutubeSearchInput());
     youtubeCloseButton.setOnClickListener(v->closeYoutube());
     setToolbarSelection(envBtn);
     gl.setLongClickable(true); gl.setOnLongClickListener(v->{if(isGlassesMode()){setGlassesMode(false);return true;}return false;});
@@ -328,7 +339,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         if(isGlassesMode()) {
           if(youtubeDisplay!=null && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_UP)) {
             if(action==android.view.MotionEvent.ACTION_DOWN) youtubeDownTime=event.getDownTime();
-            youtubeDisplay.dispatchTouch(action,640f,360f,youtubeDownTime);
+            dispatchYoutubeTouch(action,640f,360f,youtubeDownTime);
           }
           return true;
         }
@@ -336,7 +347,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         if(action==android.view.MotionEvent.ACTION_DOWN) {
           if(mapped!=null && youtubeDisplay!=null) {
             youtubeTouching=true;youtubeDownTime=event.getDownTime();youtubeLastX=mapped[0];youtubeLastY=mapped[1];
-            youtubeDisplay.dispatchTouch(action,youtubeLastX,youtubeLastY,youtubeDownTime);return true;
+            dispatchYoutubeTouch(action,youtubeLastX,youtubeLastY,youtubeDownTime);return true;
           }
         } else if(youtubeTouching) {
           if(mapped!=null){youtubeLastX=mapped[0];youtubeLastY=mapped[1];}
@@ -627,6 +638,40 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(enabled && renderer!=null) renderer.updateTouchRotation(touchYaw,touchPitch);
   }
 
+  private void dispatchYoutubeTouch(int action,float x,float y,long downTime) {
+    if(youtubeDisplay==null)return;
+    long started=System.nanoTime();
+    youtubeDisplay.dispatchTouch(action,x,y,downTime);
+    long elapsed=System.nanoTime()-started;
+    synchronized(this){touchLatencyTotalNs+=elapsed;touchLatencyMaxNs=Math.max(touchLatencyMaxNs,elapsed);touchLatencySamples++;}
+  }
+
+  private String consumeTouchLatencyStats() {
+    synchronized(this){
+      if(touchLatencySamples==0)return "لمس: —";
+      double avg=touchLatencyTotalNs/(double)touchLatencySamples/1_000_000.0;
+      double max=touchLatencyMaxNs/1_000_000.0;
+      touchLatencyTotalNs=0L;touchLatencyMaxNs=0L;touchLatencySamples=0;
+      return String.format(Locale.US,"لمس dispatch %.2f/%.2f ms",avg,max);
+    }
+  }
+
+  private void showYoutubeSearchInput() {
+    if(!youtubeRequested||youtubeDisplay==null)return;
+    final EditText query=new EditText(this);
+    query.setSingleLine(true);query.setTextColor(0xff111111);query.setHintTextColor(0xff777777);
+    query.setHint("ابحث في يوتيوب");query.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("بحث YouTube").setView(query)
+      .setNegativeButton("إلغاء",null).setPositiveButton("بحث",(d,w)->{
+        String value=query.getText().toString().trim();
+        if(!value.isEmpty()&&youtubeDisplay!=null)youtubeDisplay.search(value);
+      }).create();
+    dialog.getWindow();
+    dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);query.requestFocus();
+      query.postDelayed(()->{InputMethodManager imm=(InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);if(imm!=null)imm.showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);},150L);});
+    dialog.show();
+  }
+
   private void openYoutube() {
     if (youtubeRequested) return;
     youtubeRequested=true;
@@ -634,6 +679,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
     setToolbarSelection(toolbarButtons!=null?toolbarButtons[4]:null);
     if(youtubeControls!=null)youtubeControls.setVisibility(isGlassesMode()?View.GONE:View.VISIBLE);
+    if(fpsLabel!=null&&!isGlassesMode())fpsLabel.setVisibility(View.VISIBLE);
     if(renderer!=null){gl.queueEvent(()->renderer.openYoutubeScreen());gl.requestRender();}
     createYoutubeDisplayIfReady();
   }
@@ -1243,8 +1289,10 @@ public class MainActivity extends Activity implements SensorEventListener {
         final int measuredFps = Math.round(fpsFrames * 1_000_000_000f / fpsElapsed);
         fpsFrames = 0; fpsWindowStartNs = fpsNow;
         host.runOnUiThread(() -> {
-          if (System.currentTimeMillis() < host.fpsDisplayUntil && !host.isGlassesMode()) {
-            host.fpsLabel.setText("FPS: " + measuredFps);
+          if ((System.currentTimeMillis() < host.fpsDisplayUntil || host.youtubeRequested) && !host.isGlassesMode()) {
+            String stats="FPS: " + measuredFps;
+            if(host.youtubeRequested)stats+="  •  "+host.consumeTouchLatencyStats();
+            host.fpsLabel.setText(stats);
             host.fpsLabel.setVisibility(View.VISIBLE);
           } else host.fpsLabel.setVisibility(View.GONE);
         });
