@@ -435,6 +435,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     return "بيئة 360°";
   }
 
+  private String currentEnvironmentTitle() { return environmentTitle(selectedEnvironment); }
+
   private void onGlContextReady(int maxTextureSize) {
     if (panoramaLoadStarted) return;
     panoramaLoadStarted = true;
@@ -699,6 +701,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile int barrelStrength = BARREL_DEFAULT_PCT;
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
+    private volatile int maxTextureSize = 4096;
     private final MainActivity host;
     private long fpsWindowStartNs = 0L;
     private int fpsFrames = 0;
@@ -763,6 +766,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       Matrix.setIdentityM(center,0);
       if(!hasRotation) hasRotation=true;
     }
+    int getMaxTextureSize() { return Math.max(2048, maxTextureSize); }
     void setStereo(boolean value) { stereo = value; }
     boolean isStereo() { return stereo; }
     void setIpd(int value) { ipdMm = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, value)); }
@@ -779,6 +783,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
+      int[] maxSize = new int[1];
+      GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxSize, 0);
+      maxTextureSize = maxSize[0] > 0 ? maxSize[0] : 4096;
+      final int detectedTextureLimit = maxTextureSize;
+      host.runOnUiThread(() -> host.onGlContextReady(detectedTextureLimit));
+      Log.i(TAG, "GL_MAX_TEXTURE_SIZE=" + maxTextureSize);
       needsTexture = true;
       eyeFbo = 0; eyeColorTex = 0; eyeDepthRb = 0; fboWidth = 0; fboHeight = 0;
       GLES20.glClearColor(0.01f, 0.025f, 0.04f, 1f);
@@ -1003,7 +1013,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             needsTexture = false;
             host.runOnUiThread(() -> {
               host.loading.setVisibility(View.GONE);
-              host.status.setText("Forest Slope • Poly Haven • CC0\nبيئة 360° محفوظة داخل التطبيق");
+              host.status.setText(host.currentEnvironmentTitle() + " • Poly Haven • CC0\nبيئة 360° محفوظة داخل التطبيق");
             });
           }
         }
