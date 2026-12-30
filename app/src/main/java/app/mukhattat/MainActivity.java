@@ -1,6 +1,17 @@
 package app.mukhattat;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.res.Configuration;
+import android.text.InputType;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebSettings;
+import android.widget.EditText;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -59,6 +70,15 @@ public class MainActivity extends Activity implements SensorEventListener {
   private static final int BARREL_DEFAULT_PCT = 45;
 
   private GLSurfaceView gl;
+  private FrameLayout rootLayout, youtubeOverlay, youtubeCard;
+  private LinearLayout youtubeWindow, youtubeBrowserBar, youtubeHandleRow;
+  private WebView youtubeWebView;
+  private View youtubeCustomView;
+  private WebChromeClient.CustomViewCallback youtubeCustomViewCallback;
+  private boolean youtubeWindowOpen = false;
+  private boolean youtubePortrait = true;
+  private int youtubeSavedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+  private float youtubeDragStartX, youtubeDragStartY, youtubeCardStartX, youtubeCardStartY;
   private PanoramaRenderer renderer;
   private SensorManager sensors;
   private Sensor rotationSensor;
@@ -98,6 +118,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
 
     FrameLayout root = new FrameLayout(this);
+    rootLayout = root;
     gl = new GLSurfaceView(this);
     gl.setEGLContextClientVersion(2);
     renderer = new PanoramaRenderer(this);
@@ -291,12 +312,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout setBtn=makeToolbarButton(R.drawable.ic_toolbar_settings,"الإعدادات");
     LinearLayout recBtn=makeToolbarButton(R.drawable.ic_toolbar_recenter,"توسيط");
     LinearLayout vrBtn=makeToolbarButton(R.drawable.ic_toolbar_glasses,"النظارة");
-    toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn};
+    LinearLayout ytBtn=makeYoutubeToolbarButton();
+    toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,ytBtn};
     for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
     envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
     setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
     recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
-    vrBtn.setOnClickListener(v->setGlassesMode(true)); setToolbarSelection(envBtn);
+    vrBtn.setOnClickListener(v->setGlassesMode(true));
+    ytBtn.setOnClickListener(v->openYoutubeWindow()); setToolbarSelection(envBtn);
     gl.setLongClickable(true); gl.setOnLongClickListener(v->{if(isGlassesMode()){setGlassesMode(false);return true;}return false;});
     gl.setOnTouchListener((view,event)->{
       if(!touchControl||isGlassesMode())return false;
@@ -324,6 +347,14 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
 
+
+  private LinearLayout makeYoutubeToolbarButton() {
+    LinearLayout b=new LinearLayout(this); b.setGravity(Gravity.CENTER); b.setOrientation(LinearLayout.VERTICAL);
+    b.setPadding(dp(5),dp(5),dp(5),dp(5)); b.setBackground(toolbarBg(false));
+    TextView t=new TextView(this); t.setText("يوتيوب"); t.setTextColor(-1); t.setTextSize(15); t.setGravity(Gravity.CENTER);
+    b.addView(t,new LinearLayout.LayoutParams(-1,-1)); b.setTag(new Object[]{null,t});
+    return b;
+  }
 
   private GradientDrawable createGlassPanel(float radius) {
     GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xB51C1C1E,0xA61C1C1E,0x991C1C1E});
@@ -534,7 +565,180 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
+
+  private void openYoutubeWindow() {
+    if (youtubeWindowOpen || isGlassesMode() || rootLayout == null) return;
+    youtubeWindowOpen = true;
+    youtubeSavedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+    youtubePortrait = true;
+    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+
+    youtubeOverlay = new FrameLayout(this);
+    youtubeOverlay.setBackgroundColor(0x33000000);
+    youtubeOverlay.setClickable(true);
+    youtubeCard = new FrameLayout(this);
+    youtubeCard.setBackground(createGlassPanel(22));
+    youtubeCard.setElevation(dp(18));
+    youtubeCard.setClipToOutline(true);
+    youtubeWindow = new LinearLayout(this);
+    youtubeWindow.setOrientation(LinearLayout.VERTICAL);
+    youtubeWindow.setPadding(dp(6),dp(6),dp(6),dp(6));
+    youtubeCard.addView(youtubeWindow,new FrameLayout.LayoutParams(-1,-1));
+
+    youtubeWebView = new WebView(this);
+    youtubeWebView.setBackgroundColor(0xff080b10);
+    youtubeWebView.setLayerType(View.LAYER_TYPE_HARDWARE,null);
+    WebSettings ws=youtubeWebView.getSettings();
+    ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true);
+    ws.setMediaPlaybackRequiresUserGesture(false);
+    ws.setLoadWithOverviewMode(true); ws.setUseWideViewPort(true);
+    ws.setSupportZoom(true); ws.setBuiltInZoomControls(false);
+    ws.setAllowContentAccess(true); ws.setAllowFileAccess(false);
+    youtubeWebView.setWebViewClient(new WebViewClient());
+    youtubeWebView.setWebChromeClient(new WebChromeClient() {
+      @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+        if (!youtubeWindowOpen || youtubeOverlay == null) { callback.onCustomViewHidden(); return; }
+        if (youtubeCustomView != null) { callback.onCustomViewHidden(); return; }
+        youtubeCustomView=view; youtubeCustomViewCallback=callback;
+        youtubeWindow.setVisibility(View.GONE);
+        youtubeOverlay.addView(view,new FrameLayout.LayoutParams(-1,-1));
+      }
+      @Override public void onHideCustomView() {
+        if (youtubeCustomView == null) return;
+        youtubeOverlay.removeView(youtubeCustomView);
+        youtubeCustomView=null;
+        if (youtubeCustomViewCallback != null) youtubeCustomViewCallback.onCustomViewHidden();
+        youtubeCustomViewCallback=null;
+        if (youtubeWindow != null) youtubeWindow.setVisibility(View.VISIBLE);
+      }
+    });
+    youtubeWindow.addView(youtubeWebView,new LinearLayout.LayoutParams(-1,0,1f));
+
+    youtubeBrowserBar=new LinearLayout(this);
+    youtubeBrowserBar.setOrientation(LinearLayout.HORIZONTAL);
+    youtubeBrowserBar.setGravity(Gravity.CENTER);
+    youtubeBrowserBar.setPadding(dp(4),dp(3),dp(4),dp(3));
+    youtubeBrowserBar.setBackground(createGlassPill());
+    LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(48));
+    bp.topMargin=dp(6); youtubeWindow.addView(youtubeBrowserBar,bp);
+    addYoutubeControl("‹","رجوع",()->{if(youtubeWebView!=null&&youtubeWebView.canGoBack())youtubeWebView.goBack();});
+    addYoutubeControl("⌕","بحث",this::showYoutubeSearch);
+    addYoutubeControl("↔","تبديل طولي/عرضي",this::toggleYoutubeOrientation);
+    addYoutubeControl("+","تكبير",()->{if(youtubeWebView!=null)youtubeWebView.zoomIn();});
+    addYoutubeControl("−","تصغير",()->{if(youtubeWebView!=null)youtubeWebView.zoomOut();});
+
+    youtubeHandleRow=new LinearLayout(this);
+    youtubeHandleRow.setGravity(Gravity.CENTER_VERTICAL);
+    youtubeHandleRow.setOrientation(LinearLayout.HORIZONTAL);
+    youtubeHandleRow.setPadding(dp(4),dp(2),dp(4),dp(2));
+    LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,dp(38));
+    youtubeWindow.addView(youtubeHandleRow,hp);
+    View dragLine=new View(this);
+    GradientDrawable lineBg=new GradientDrawable(); lineBg.setColor(0xfff5f7fa); lineBg.setCornerRadius(dp(4));
+    dragLine.setBackground(lineBg);
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(76),dp(4));
+    lp.gravity=Gravity.CENTER_VERTICAL; lp.weight=1f;
+    youtubeHandleRow.addView(dragLine,lp);
+    android.widget.ImageButton close=makeGlassIconButton(R.drawable.ic_home,"إغلاق نافذة يوتيوب");
+    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(30),dp(30));
+    cp.leftMargin=dp(10); youtubeHandleRow.addView(close,cp);
+    close.setOnClickListener(v->closeYoutubeWindow(true));
+    youtubeHandleRow.setOnTouchListener((v,e)->{
+      if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){
+        youtubeDragStartX=e.getRawX(); youtubeDragStartY=e.getRawY();
+        youtubeCardStartX=youtubeCard.getTranslationX(); youtubeCardStartY=youtubeCard.getTranslationY(); return true;
+      }
+      if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){
+        float dx=e.getRawX()-youtubeDragStartX,dy=e.getRawY()-youtubeDragStartY;
+        float maxX=Math.max(0,(rootLayout.getWidth()-youtubeCard.getWidth())*.5f);
+        float maxY=Math.max(0,(rootLayout.getHeight()-youtubeCard.getHeight())*.5f);
+        youtubeCard.setTranslationX(Math.max(-maxX,Math.min(maxX,youtubeCardStartX+dx)));
+        youtubeCard.setTranslationY(Math.max(-maxY,Math.min(maxY,youtubeCardStartY+dy))); return true;
+      }
+      return e.getAction()==android.view.MotionEvent.ACTION_UP||e.getAction()==android.view.MotionEvent.ACTION_CANCEL;
+    });
+
+    youtubeOverlay.addView(youtubeCard);
+    rootLayout.addView(youtubeOverlay,new FrameLayout.LayoutParams(-1,-1));
+    updateYoutubeWindowBounds();
+    if(toolRail!=null)toolRail.setVisibility(View.GONE);
+    if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
+    if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
+    if(status!=null)status.setVisibility(View.GONE);
+    youtubeWebView.loadUrl("https://www.youtube.com/");
+  }
+
+  private void addYoutubeControl(String glyph,String description,Runnable action) {
+    TextView b=new TextView(this); b.setText(glyph); b.setTextColor(-1); b.setTextSize(22);
+    b.setGravity(Gravity.CENTER); b.setBackground(createGlassCircle()); b.setContentDescription(description);
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(38),1f);
+    p.setMargins(dp(2),0,dp(2),0); youtubeBrowserBar.addView(b,p);
+    b.setOnClickListener(v->action.run());
+  }
+
+  private void showYoutubeSearch() {
+    if(youtubeWebView==null)return;
+    EditText input=new EditText(this); input.setSingleLine(true);
+    input.setHint("ابحث في يوتيوب أو أدخل رابطًا");
+    input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+    new AlertDialog.Builder(this).setTitle("بحث يوتيوب").setView(input)
+      .setNegativeButton("إلغاء",null).setPositiveButton("انتقال",(d,w)->{
+        String q=input.getText().toString().trim(); if(q.isEmpty())return;
+        String url=(q.startsWith("https://")||q.startsWith("http://"))?q:
+          "https://www.youtube.com/results?search_query="+android.net.Uri.encode(q);
+        if(youtubeWebView!=null)youtubeWebView.loadUrl(url);
+      }).show();
+    input.requestFocus();
+  }
+
+  private void toggleYoutubeOrientation() {
+    youtubePortrait=!youtubePortrait;
+    setRequestedOrientation(youtubePortrait?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    updateYoutubeOrientationLabel();
+    if(youtubeCard!=null){youtubeCard.setTranslationX(0);youtubeCard.setTranslationY(0);}
+  }
+
+  private void updateYoutubeOrientationLabel() {
+    if(youtubeBrowserBar==null || youtubeBrowserBar.getChildCount()<3)return;
+    ((TextView)youtubeBrowserBar.getChildAt(2)).setText(youtubePortrait?"↔":"↕");
+  }
+
+  private void updateYoutubeWindowBounds() {
+    if(youtubeOverlay==null || youtubeCard==null)return;
+    youtubeOverlay.post(()->{
+      if(!youtubeWindowOpen || youtubeOverlay==null)return;
+      int w=youtubeOverlay.getWidth(),h=youtubeOverlay.getHeight();
+      int margin=dp(12);
+      int maxW=Math.max(dp(240),w-margin*2),maxH=Math.max(dp(220),h-margin*2);
+      int cardW=Math.min(maxW,dp(720));
+      FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(cardW,maxH,Gravity.CENTER);
+      youtubeCard.setLayoutParams(p);
+      youtubeCard.setTranslationX(0);youtubeCard.setTranslationY(0);
+    });
+  }
+
+  private void closeYoutubeWindow(boolean restoreOrientation) {
+    if(!youtubeWindowOpen)return;
+    youtubeWindowOpen=false;
+    if(youtubeCustomView!=null){
+      View custom=youtubeCustomView; youtubeCustomView=null;
+      if(youtubeOverlay!=null)youtubeOverlay.removeView(custom);
+      if(youtubeCustomViewCallback!=null)youtubeCustomViewCallback.onCustomViewHidden();
+      youtubeCustomViewCallback=null;
+    }
+    if(youtubeWebView!=null){
+      try{youtubeWebView.stopLoading();youtubeWebView.loadUrl("about:blank");youtubeWebView.onPause();youtubeWebView.removeAllViews();youtubeWebView.destroy();}
+      catch(Exception ex){Log.w("MukhattatVR","Closing YouTube WebView",ex);}
+      youtubeWebView=null;
+    }
+    if(rootLayout!=null&&youtubeOverlay!=null)rootLayout.removeView(youtubeOverlay);
+    youtubeOverlay=null;youtubeCard=null;youtubeWindow=null;youtubeBrowserBar=null;youtubeHandleRow=null;
+    if(toolRail!=null)toolRail.setVisibility(isGlassesMode()?View.GONE:View.VISIBLE);
+    if(restoreOrientation&&!isGlassesMode())setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+  }
+
   private void setGlassesMode(boolean enabled) {
+    if(enabled && youtubeWindowOpen) closeYoutubeWindow(false);
     renderer.setStereo(enabled);
     if(status!=null)status.setVisibility(View.GONE);
     if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
@@ -581,10 +785,24 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override public void onBackPressed() {
+    if (youtubeWindowOpen) {
+      if (youtubeWebView != null && youtubeWebView.canGoBack()) youtubeWebView.goBack();
+      else closeYoutubeWindow(true);
+      return;
+    }
     if (isGlassesMode()) { setGlassesMode(false); return; }
     if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) { settingsScroll.setVisibility(View.GONE); setToolbarSelection(null); return; }
     if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) { environmentsPanel.setVisibility(View.GONE); setToolbarSelection(null); return; }
     super.onBackPressed();
+  }
+
+  @Override public void onConfigurationChanged(Configuration newConfig) {
+    super.onConfigurationChanged(newConfig);
+    if (youtubeWindowOpen) {
+      youtubePortrait = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT;
+      updateYoutubeWindowBounds();
+      updateYoutubeOrientationLabel();
+    }
   }
 
   @Override protected void onResume() {
