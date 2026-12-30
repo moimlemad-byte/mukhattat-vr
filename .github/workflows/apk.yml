@@ -1,4 +1,5 @@
 name: Build APK
+# Build after merging ui-stage-1 into main.
 on: [push, workflow_dispatch]
 permissions:
   contents: read
