@@ -164,9 +164,9 @@ final class YouTubeFloatingWindow {
     t.width = w; toolbar.setLayoutParams(t);
     stack.measure(View.MeasureSpec.makeMeasureSpec(safeW, View.MeasureSpec.AT_MOST),
         View.MeasureSpec.makeMeasureSpec(safeH, View.MeasureSpec.AT_MOST));
-    float x = Math.max(0, Math.min(root.getWidth() - stack.getMeasuredWidth(), stack.getX()));
-    float y = Math.max(0, Math.min(root.getHeight() - stack.getMeasuredHeight(), stack.getY()));
-    stack.setX(x); stack.setY(y);
+    // Re-center after a size/orientation change; the full stack remains inside the safe viewport.
+    stack.setX(0f);
+    stack.setY(0f);
   }
 
   private void focusSearch() {
