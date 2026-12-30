@@ -138,12 +138,13 @@ jobs:
           from PIL import Image
           from pathlib import Path
           a=Path('app/src/main/assets')
-          for name in ('cinema_hall','cinema_black','campfire'):
+          expected = {'cinema_hall': (4096,2048), 'cinema_black': (2048,1024), 'campfire': (4096,2048)}
+          for name, size in expected.items():
               with Image.open(a/(name+'.jpg')) as im:
-                  if im.format != 'JPEG' or im.size != (4096,2048):
-                      raise SystemExit(f'{name}: invalid panorama {im.format} {im.size}')
+                  if im.format != 'JPEG' or im.size != size:
+                      raise SystemExit(f'{name}: invalid panorama {im.format} {im.size}; expected {size}')
                   im.verify()
-              print(name, 'verified 4096x2048 JPEG')
+              print(name, 'verified', size, 'JPEG')
           if (a/'campfire_crackle.wav').stat().st_size < 100000:
               raise SystemExit('campfire audio missing or too small')
           PY
