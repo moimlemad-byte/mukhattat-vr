@@ -94,7 +94,7 @@ jobs:
           curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav' -o app/src/main/assets/campfire_crackle.wav
           python -m pip install --quiet Pillow
           python - <<'PY'
-          from PIL import Image, ImageEnhance
+          from PIL import Image, ImageEnhance, ImageDraw, ImageFilter
           from pathlib import Path
           import os
           assets = Path('app/src/main/assets')
@@ -104,7 +104,17 @@ jobs:
               image = source.convert('RGB')
           if image.size != (4096, 2048):
               image = image.resize((4096, 2048), Image.Resampling.LANCZOS)
-          image = ImageEnhance.Brightness(image).enhance(0.78)
+          image = ImageEnhance.Brightness(image).enhance(0.66)
+          # The projection screen sits near 72% panorama width / 45% height.
+          # Gently lift only that area so it is the clear focal point of the dark hall.
+          mask = Image.new('L', image.size, 0)
+          draw = ImageDraw.Draw(mask)
+          iw, ih = image.size
+          draw.rounded_rectangle((int(iw*0.675), int(ih*0.385), int(iw*0.785), int(ih*0.515)),
+                                 radius=int(ih*0.025), fill=220)
+          mask = mask.filter(ImageFilter.GaussianBlur(radius=int(ih*0.035)))
+          screen_lift = ImageEnhance.Brightness(image).enhance(2.0)
+          image = Image.composite(screen_lift, image, mask)
           image.save(assets/'cinema_hall.jpg', 'JPEG', quality=91, optimize=True)
           # CC0 dark autumn forest panorama: reduce exposure and cool the shadows to read as night,
           # never use a daytime forest for the campfire environment.
