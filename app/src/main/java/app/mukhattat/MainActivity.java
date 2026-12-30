@@ -346,7 +346,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         if(hudTouching && action==android.view.MotionEvent.ACTION_MOVE)return true;
       }
       if(youtubeRequested) {
+        if(!renderer.isHudVisible() && action==android.view.MotionEvent.ACTION_DOWN && event.getY()>view.getHeight()*0.78f){renderer.setHudVisible(true);return true;}
         if(isGlassesMode()) {
+          if(renderer!=null && renderer.isHudVisible() && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_UP)){if(action==android.view.MotionEvent.ACTION_UP)renderer.activateGazeHud();return true;}
           if(youtubeDisplay!=null && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_UP)) {
             if(action==android.view.MotionEvent.ACTION_DOWN) youtubeDownTime=event.getDownTime();
             dispatchYoutubeTouch(action,640f,360f,youtubeDownTime);
@@ -649,6 +651,18 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(renderer!=null) renderer.switchControlMode(enabled);
   }
 
+  private void handleHudAction(int action) {
+    if(renderer==null)return;
+    if(action==0){renderer.setHudMode(1);return;}
+    if(action==1){renderer.setHudMode(2);return;}
+    if(action==2){recenterView();return;}
+    if(action==3){setGlassesMode(!isGlassesMode());return;}
+    if(action==4){if(youtubeRequested)closeYoutube();else openYoutube();return;}
+    if(action>=10&&action<=14){String[] names={"forest_slope","misty_pines","sabie_tent","dikhololo_night","aarfontein_night"};selectEnvironment(names[action-10]);renderer.setHudMode(0);return;}
+    if(action==20){setTouchControl(!touchControl);return;}
+    if(action==21){recenterView();return;}
+  }
+
   private void dispatchYoutubeTouch(int action,float x,float y,long downTime) {
     if(youtubeDisplay==null)return;
     long started=System.nanoTime();
@@ -723,7 +737,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void closeYoutube() {
     youtubeRequested=false;youtubeTouching=false;
     if(youtubeDisplay!=null){youtubeDisplay.close();youtubeDisplay=null;}
-    if(renderer!=null){renderer.closeYoutubeScreen();if(gl!=null)gl.requestRender();}
+    if(renderer!=null){renderer.closeYoutubeScreen();renderer.setHudVisible(true);if(gl!=null)gl.requestRender();}
     if(youtubeControls!=null)youtubeControls.setVisibility(View.GONE);
     if(toolbarButtons!=null)setToolbarSelection(null);
     if(renderer!=null)renderer.setHudVisible(true);
@@ -1253,14 +1267,16 @@ public class MainActivity extends Activity implements SensorEventListener {
       p.setColor(0xDD111C27);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xAA35C8E8);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.FILL);
       String[] icons={"◈","⚙","◎","VR","▶"};String[] labels={"البيئات","الإعدادات","توسيط","النظارة","يوتيوب"};
       for(int i=0;i<5;i++){float x=102.4f+i*204.8f;p.setColor(0xFF35C8E8);canvas.drawCircle(x,94,46,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(46);canvas.drawText(icons[i],x,110,p);p.setTextSize(27);canvas.drawText(labels[i],x,198,p);}
-      if(hudMode==1||hudMode==2){p.setColor(0xEE111C27);canvas.drawRoundRect(80,12,944,238,34,34,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(36);if(hudMode==1){canvas.drawText("اختر البيئة",512,68,p);String[] env={"الغابة","الضباب","المخيم","ليل","Aarfontein"};for(int i=0;i<5;i++)canvas.drawText(env[i],170+i*170,160,p);}else{canvas.drawText("الإعدادات",512,68,p);canvas.drawText("تبديل التحكم: لمس / جيروسكوب",512,142,p);canvas.drawText("إعادة التوسيط",512,198,p);}}
+      if(hudMode==1||hudMode==2){p.setColor(0xEE111C27);canvas.drawRoundRect(80,12,944,238,34,34,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(36);if(hudMode==1){canvas.drawText("اختر البيئة",512,48,p);String[] env={"الغابة","الضباب","المخيم","ليل","Aarfontein"};for(int i=0;i<5;i++)canvas.drawText(env[i],170+i*170,112,p);}else{canvas.drawText("الإعدادات",512,48,p);canvas.drawText("تبديل التحكم: لمس / جيروسكوب",512,92,p);canvas.drawText("إعادة التوسيط",512,132,p);}}
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,hudBitmap,0);hudDirty=false;
     }
     void setHudVisible(boolean v){hudVisible=v;hudDirty=true;} boolean isHudVisible(){return hudVisible;}
+    void setHudMode(int mode){hudMode=mode;hudVisible=true;hudDirty=true;}
+    void activateGazeHud(){if(gazeAction>=0)host.handleHudAction(gazeAction);}
     synchronized float[] mapHudTouch(float x,float y,int vw,int vh){return mapPlaneTouch(x,y,vw,vh,hudModel,1.42f,0.42f);}
     private float[] mapPlaneTouch(float x,float y,int vw,int vh,float[] model,float hw,float hh){if(vw<=0||vh<=0)return null;float[] v=new float[16],pr=new float[16],mv=new float[16],inv=new float[16],a=new float[4],b=new float[4];getView(v);Matrix.perspectiveM(pr,0,75f,vw/(float)vh,.1f,100f);Matrix.multiplyMM(mv,0,pr,0,v,0);Matrix.multiplyMM(mv,0,mv,0,model,0);if(!Matrix.invertM(inv,0,mv,0))return null;float nx=x/(float)vw*2-1,ny=1-y/(float)vh*2;Matrix.multiplyMV(a,0,inv,0,new float[]{nx,ny,-1,1},0);Matrix.multiplyMV(b,0,inv,0,new float[]{nx,ny,1,1},0);if(Math.abs(a[3])<1e-6||Math.abs(b[3])<1e-6)return null;for(int i=0;i<3;i++){a[i]/=a[3];b[i]/=b[3];}float[] n={model[8],model[9],model[10]},o={model[12],model[13],model[14]},d={b[0]-a[0],b[1]-a[1],b[2]-a[2]};float den=d[0]*n[0]+d[1]*n[1]+d[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((o[0]-a[0])*n[0]+(o[1]-a[1])*n[1]+(o[2]-a[2])*n[2])/den;if(t<0)return null;float[] w={a[0]+t*d[0],a[1]+t*d[1],a[2]+t*d[2],1},im=new float[16],h=new float[4];if(!Matrix.invertM(im,0,model,0))return null;Matrix.multiplyMV(h,0,im,0,w,0);if(Math.abs(h[0])>hw||Math.abs(h[1])>hh)return null;return new float[]{(h[0]/hw+1)*512,(1-h[1]/hh)*128};}
     void activateHudAt(float x,float y){int a=hitHud(x,y);if(a>=0)host.runOnUiThread(()->host.handleHudAction(a));}
-    private int hitHud(float x,float y){if(y>150)return Math.min(4,Math.max(0,(int)(x/204.8f)));if(hudMode==1)return 10+Math.min(4,Math.max(0,(int)((x-80)/172.8f)));if(hudMode==2)return y<165?20:21;return -1;}
+    private int hitHud(float x,float y){if(y>145)return Math.min(4,Math.max(0,(int)(x/204.8f)));if(hudMode==1&&y<135)return 10+Math.min(4,Math.max(0,(int)((x-80)/172.8f)));if(hudMode==2&&y<145)return y<105?20:21;return -1;}
     private void updateGazeSelection(){if(!hudVisible)return;float[] xy=mapGazeToHud();if(xy==null){gazeAction=-1;gazeStartNs=0;return;}int a=hitHud(xy[0],xy[1]);if(a<0){gazeAction=-1;gazeStartNs=0;return;}long now=System.nanoTime();if(a!=gazeAction){gazeAction=a;gazeStartNs=now;}else if(now-gazeStartNs>900_000_000L){gazeStartNs=now+3_000_000_000L;host.runOnUiThread(()->host.handleHudAction(a));}}
     private float[] mapGazeToHud(){float[] v=new float[16],iv=new float[16],o={0,0,0,1},d={0,-.28f,-1,0},wo=new float[4],wd=new float[4];getView(v);Matrix.invertM(iv,0,v,0);Matrix.multiplyMV(wo,0,iv,0,o,0);Matrix.multiplyMV(wd,0,iv,0,d,0);float[] n={hudModel[8],hudModel[9],hudModel[10]},p={hudModel[12],hudModel[13],hudModel[14]};float den=wd[0]*n[0]+wd[1]*n[1]+wd[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((p[0]-wo[0])*n[0]+(p[1]-wo[1])*n[1]+(p[2]-wo[2])*n[2])/den;if(t<0)return null;float[] pt={wo[0]+t*wd[0],wo[1]+t*wd[1],wo[2]+t*wd[2],1},im=new float[16],loc=new float[4];if(!Matrix.invertM(im,0,hudModel,0))return null;Matrix.multiplyMV(loc,0,im,0,pt,0);if(Math.abs(loc[0])>1.42||Math.abs(loc[1])>.42)return null;return new float[]{(loc[0]/1.42f+1)*512,(1-loc[1]/.42f)*128};}
 
