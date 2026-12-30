@@ -80,6 +80,73 @@ jobs:
               print(f'{path}: 4096x2048 JPEG, {os.path.getsize(path)} bytes, sha256={hashlib.sha256(open(path, "rb").read()).hexdigest()}')
           PY
           printf '%s\\n' 'dikhololo_night: Poly Haven, CC0 1.0, https://polyhaven.com/a/dikhololo_night' 'sabie_tent: Poly Haven, CC0 1.0, https://polyhaven.com/a/sabie_tent' 'misty_pines: Poly Haven, CC0 1.0, https://polyhaven.com/a/misty_pines' > polyhaven_environments_license.txt
+      - name: Install Blender for generated 3D cinema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+      - name: Download and prepare new CC0 environment assets
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          python - <<'PY'
+          import json
+          from urllib.request import urlopen, urlretrieve
+          api = json.load(urlopen('https://api.polyhaven.com/files/cinema_hall'))
+          url = api['4k']['jpg']['url']
+          print('Downloading official Poly Haven Cinema Hall 4K:', url)
+          urlretrieve(url, '/tmp/cinema_hall_source.jpg')
+          PY
+          curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/d/df/Dark_autumn_forest_-_Panorama_%28Dimitrios_Savva_and_Greg_Zaal_via_Poly_Haven%29.jpg' -o /tmp/campfire_forest_source.jpg
+          curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav' -o app/src/main/assets/campfire_crackle.wav
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from PIL import Image, ImageEnhance
+          from pathlib import Path
+          import os
+          assets = Path('app/src/main/assets')
+          # Cinema Hall remains the genuine Poly Haven CC0 panorama; gently dim the auditorium
+          # while retaining the brighter projection screen as the visual focal point.
+          with Image.open('/tmp/cinema_hall_source.jpg') as source:
+              image = source.convert('RGB')
+          if image.size != (4096, 2048):
+              image = image.resize((4096, 2048), Image.Resampling.LANCZOS)
+          image = ImageEnhance.Brightness(image).enhance(0.78)
+          image.save(assets/'cinema_hall.jpg', 'JPEG', quality=91, optimize=True)
+          # CC0 dark autumn forest panorama: reduce exposure and cool the shadows to read as night,
+          # never use a daytime forest for the campfire environment.
+          with Image.open('/tmp/campfire_forest_source.jpg') as source:
+              forest = source.convert('RGB')
+          forest = forest.resize((4096, 2048), Image.Resampling.LANCZOS)
+          px = forest.load()
+          for y in range(forest.height):
+              for x in range(forest.width):
+                  r,g,b = px[x,y]
+                  px[x,y] = (int(r*0.22), int(g*0.25), int(b*0.38))
+          forest.save(assets/'campfire.jpg', 'JPEG', quality=90, optimize=True)
+          with Image.open(assets/'campfire_crackle.wav') if False else open(assets/'campfire_crackle.wav','rb') as sound:
+              if len(sound.read()) < 100000: raise SystemExit('Campfire CC0 audio download is incomplete')
+          print('Prepared cinema_hall.jpg, dark campfire.jpg and bundled CC0 campfire_crackle.wav')
+          PY
+          printf '%s\\n' 'cinema_hall.jpg: Cinema Hall by Sergej Majboroda, Poly Haven, CC0 1.0: https://polyhaven.com/a/cinema_hall' 'campfire.jpg: Dark Autumn Forest panorama by Dimitrios Savva and Greg Zaal via Poly Haven, CC0 1.0: https://polyhaven.com/a/dark_autumn_forest (darkened for night ambience)' 'campfire_crackle.wav: Fire Crackle by Dma62, Wikimedia Commons, CC0 1.0: https://commons.wikimedia.org/wiki/File:Fire_Crackle.wav' > app/src/main/assets/new_environment_licenses.txt
+      - name: Render the new 3D black cinema panorama
+        run: |
+          blender -b -noaudio -P scripts/generate_cinema_black.py
+          test -s app/src/main/assets/cinema_black.jpg
+      - name: Verify all new environment assets
+        run: |
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          a=Path('app/src/main/assets')
+          for name in ('cinema_hall','cinema_black','campfire'):
+              with Image.open(a/(name+'.jpg')) as im:
+                  if im.format != 'JPEG' or im.size != (4096,2048):
+                      raise SystemExit(f'{name}: invalid panorama {im.format} {im.size}')
+                  im.verify()
+              print(name, 'verified 4096x2048 JPEG')
+          if (a/'campfire_crackle.wav').stat().st_size < 100000:
+              raise SystemExit('campfire audio missing or too small')
+          PY
       - name: Generate real environment thumbnails
         run: |
           python -m pip install --quiet Pillow
@@ -87,7 +154,7 @@ jobs:
           from PIL import Image, ImageOps
           from pathlib import Path
           assets = Path('app/src/main/assets')
-          names = ('forest_slope', 'misty_pines', 'sabie_tent', 'dikhololo_night', 'aarfontein_night')
+          names = ('forest_slope', 'misty_pines', 'sabie_tent', 'dikhololo_night', 'aarfontein_night', 'cinema_hall', 'cinema_black', 'campfire')
           for name in names:
               source = assets / f'{name}.jpg'
               with Image.open(source) as image:
