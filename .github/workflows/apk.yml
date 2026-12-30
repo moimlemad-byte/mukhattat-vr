@@ -88,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets
-          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/cinema_hall_4k.jpg' -o /tmp/cinema_hall_source.jpg
+          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/cinema_hall.jpg' -o /tmp/cinema_hall_source.jpg
           test -s /tmp/cinema_hall_source.jpg
           curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/d/df/Dark_autumn_forest_-_Panorama_%28Dimitrios_Savva_and_Greg_Zaal_via_Poly_Haven%29.jpg' -o /tmp/campfire_forest_source.jpg
           curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav' -o app/src/main/assets/campfire_crackle.wav
