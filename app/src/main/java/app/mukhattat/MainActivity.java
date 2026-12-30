@@ -1059,6 +1059,12 @@ public class MainActivity extends Activity implements SensorEventListener {
       // center is captured only on the first sensor sample or button press.
       Matrix.transposeM(inverse, 0, current, 0);
       Matrix.multiplyMM(view, 0, inverse, 0, center, 0);
+      // Share the camera's room-relative yaw/pitch with the anchored YouTube overlay.
+      if (host.youtubeWindow != null && host.youtubeWindow.isOpen()) {
+        float cameraYaw = (float)Math.atan2(view[8], view[10]);
+        float cameraPitch = (float)Math.asin(Math.max(-1f, Math.min(1f, -view[9])));
+        host.youtubeWindow.updateCameraOrientation(cameraYaw, cameraPitch);
+      }
 
       boolean useStereo = stereo;
       int eyeW = useStereo ? Math.max(1, width / 2) : width;
