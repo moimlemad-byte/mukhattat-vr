@@ -129,6 +129,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     fpsLabel.setVisibility(View.GONE);
 
     loading = new ProgressBar(this);
+    if (Build.VERSION.SDK_INT >= 21) loading.setIndeterminateTintList(ColorStateList.valueOf(0xffffffff));
     FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER);
     root.addView(loading, loadingParams);
 
@@ -347,9 +348,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
     try(java.io.InputStream in=getAssets().open("thumb_"+name+".jpg")){image.setImageBitmap(BitmapFactory.decodeStream(in));}catch(Exception ex){image.setBackground(createGlassPanel(50));Log.w("MukhattatVR","Missing thumbnail "+name,ex);}
     image.setOutlineProvider(new ViewOutlineProvider(){@Override public void getOutline(View v,Outline o){o.setOval(0,0,v.getWidth(),v.getHeight());}});image.setClipToOutline(true);
-    item.addView(image,new LinearLayout.LayoutParams(dp(100),dp(100)));TextView caption=new TextView(this);caption.setText(label);caption.setTextColor(-1);caption.setTextSize(13);caption.setGravity(Gravity.CENTER);caption.setSingleLine(true);
+    item.addView(image,new LinearLayout.LayoutParams(dp(100),dp(100)));
+    if(name.equals(selectedEnvironment)){image.setBackground(createRoundedBox(0x00000000,0xffffffff,50));image.setPadding(dp(3),dp(3),dp(3),dp(3));}
+    TextView caption=new TextView(this);caption.setText(label);caption.setTextColor(-1);caption.setTextSize(13);caption.setGravity(Gravity.CENTER);caption.setSingleLine(true);
     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(108),dp(24));cp.topMargin=dp(4);item.addView(caption,cp);
-    item.setOnClickListener(v->{selectEnvironment(name);image.setBackground(createRoundedBox(0x00000000,0xffffffff,50));image.setPadding(dp(3),dp(3),dp(3),dp(3));});
+    item.setOnClickListener(v->{selectEnvironment(name);for(int i=0;i<environmentItems.getChildCount();i++){LinearLayout row=(LinearLayout)environmentItems.getChildAt(i);android.widget.ImageView im=(android.widget.ImageView)row.getChildAt(0);String key=(String)row.getTag();if(name.equals(key)){im.setBackground(createRoundedBox(0x00000000,0xffffffff,50));im.setPadding(dp(3),dp(3),dp(3),dp(3));}else{im.setBackgroundColor(0x00000000);im.setPadding(0,0,0,0);}}});
+    item.setTag(name);
     LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(116),-1);ip.setMargins(dp(14),0,dp(14),0);environmentItems.addView(item,ip);
   }
 
@@ -515,7 +519,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     selectedEnvironment = name;
     prefs.edit().putString("environment", name).apply();
     status.setText(environmentTitle(name) + " • جارٍ التحميل"); status.setVisibility(View.VISIBLE); status.postDelayed(() -> status.setVisibility(View.GONE), 3000L); loading.setVisibility(View.VISIBLE);
-    fpsDisplayUntil = System.currentTimeMillis() + 8000L;
+    fpsDisplayUntil = System.currentTimeMillis() + 3000L;
     final int maxSize = renderer.getMaxTextureSize();
     new Thread(() -> {
       Bitmap bitmap = null;
@@ -582,6 +586,8 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   @Override public void onBackPressed() {
     if (isGlassesMode()) { setGlassesMode(false); return; }
+    if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) { settingsScroll.setVisibility(View.GONE); setToolbarSelection(null); return; }
+    if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) { environmentsPanel.setVisibility(View.GONE); setToolbarSelection(null); return; }
     super.onBackPressed();
   }
 
