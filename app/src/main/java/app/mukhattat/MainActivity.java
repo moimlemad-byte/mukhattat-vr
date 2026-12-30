@@ -637,7 +637,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     GradientDrawable lineBg=new GradientDrawable(); lineBg.setColor(0xfff5f7fa); lineBg.setCornerRadius(dp(4));
     dragLine.setBackground(lineBg);
     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(76),dp(4));
-    lp.gravity=Gravity.CENTER_VERTICAL; lp.weight=1f;
+    lp.gravity=Gravity.CENTER_VERTICAL;
     youtubeHandleRow.addView(dragLine,lp);
     TextView close=new TextView(this); close.setText("×"); close.setTextColor(-1); close.setTextSize(23); close.setGravity(Gravity.CENTER); close.setBackground(createGlassCircle()); close.setContentDescription("إغلاق نافذة يوتيوب");
     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(30),dp(30));
