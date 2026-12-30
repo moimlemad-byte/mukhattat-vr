@@ -924,8 +924,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private boolean hasRotation = false;
     private volatile boolean stereo = false;
     private volatile boolean touchMode=false;
-    private final float[] lastSensor=new float[16];
-    private boolean hasSensor=false;
+    private final float[] lastSensor=new float[16], pendingView=new float[16];
+    private boolean hasSensor=false,preserveOnNextSensor=false;
     private volatile int ipdMm = IPD_DEFAULT_MM;
     private volatile int barrelStrength = BARREL_DEFAULT_PCT;
     private volatile boolean needsTexture = true;
@@ -999,12 +999,13 @@ public class MainActivity extends Activity implements SensorEventListener {
       System.arraycopy(m,0,lastSensor,0,16);hasSensor=true;
       if(touchMode)return;
       System.arraycopy(m,0,current,0,16);
-      if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
+      if(preserveOnNextSensor){Matrix.multiplyMM(center,0,m,0,pendingView,0);preserveOnNextSensor=false;hasRotation=true;}
+      else if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
     }
     synchronized void switchControlMode(boolean useTouch) {
       if(touchMode==useTouch)return;
       if(useTouch){Matrix.transposeM(inverse,0,current,0);Matrix.multiplyMM(view,0,inverse,0,center,0);Matrix.setIdentityM(current,0);System.arraycopy(view,0,center,0,16);touchMode=true;}
-      else{if(hasSensor){float[] preservedView=center.clone();System.arraycopy(lastSensor,0,current,0,16);Matrix.multiplyMM(center,0,current,0,preservedView,0);}touchMode=false;}
+      else{float[] preservedView=center.clone();if(hasSensor){System.arraycopy(lastSensor,0,current,0,16);Matrix.multiplyMM(center,0,current,0,preservedView,0);}else{System.arraycopy(preservedView,0,pendingView,0,16);preserveOnNextSensor=true;}touchMode=false;}
     }
     synchronized void updateTouchDelta(float yaw,float pitch) {
       if(!touchMode)return;Matrix.rotateM(center,0,(float)Math.toDegrees(-yaw),0f,1f,0f);Matrix.rotateM(center,0,(float)Math.toDegrees(pitch),1f,0f,0f);
@@ -1290,7 +1291,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(hudBitmap!=null)hudBitmap.recycle();hudBitmap=Bitmap.createBitmap(1024,256,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(hudBitmap);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
       p.setColor(0xDD111C27);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xAA35C8E8);canvas.drawRoundRect(8,8,1016,248,42,42,p);p.setStyle(Paint.Style.FILL);
       String[] icons={"◈","⚙","◎","VR","▶"};
-      for(int i=0;i<5;i++){float x=102.4f+i*204.8f;p.setColor(0xFF35C8E8);canvas.drawCircle(x,128,38,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(44);canvas.drawText(icons[i],x,144,p);}
+      for(int i=0;i<5;i++){float x=102.4f+i*204.8f;p.setColor(0xFF35C8E8);canvas.drawCircle(x,196,38,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(44);canvas.drawText(icons[i],x,212,p);}
       if(hudMode==1||hudMode==2){p.setColor(0xEE111C27);canvas.drawRoundRect(80,12,944,135,34,34,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(36);if(hudMode==1){canvas.drawText("اختر البيئة",512,48,p);String[] env={"الغابة","الضباب","المخيم","ليل","Aarfontein"};for(int i=0;i<5;i++)canvas.drawText(env[i],170+i*170,112,p);}else{canvas.drawText("الإعدادات",512,48,p);canvas.drawText("تبديل التحكم: لمس / جيروسكوب",512,92,p);canvas.drawText("إعادة التوسيط",512,132,p);}}
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,hudBitmap,0);hudDirty=false;
     }
@@ -1302,7 +1303,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     void activateHudAt(float x,float y){int a=hitHud(x,y);if(a>=0)host.runOnUiThread(()->host.handleHudAction(a));}
     private int hitHud(float x,float y){if(y>145)return Math.min(4,Math.max(0,(int)(x/204.8f)));if(hudMode==1&&y<135)return 10+Math.min(4,Math.max(0,(int)((x-80)/172.8f)));if(hudMode==2&&y<145)return y<105?20:21;return -1;}
     private void updateGazeSelection(){if(!hudVisible)return;float[] xy=mapGazeToHud();if(xy==null){gazeAction=-1;gazeStartNs=0;return;}int a=hitHud(xy[0],xy[1]);if(a<0){gazeAction=-1;gazeStartNs=0;return;}long now=System.nanoTime();if(a!=gazeAction){gazeAction=a;gazeStartNs=now;}else if(now-gazeStartNs>900_000_000L){gazeStartNs=now+3_000_000_000L;host.runOnUiThread(()->host.handleHudAction(a));}}
-    private float[] mapGazeToHud(){float[] v=new float[16],iv=new float[16],o={0,0,0,1},d={0,youtubeVisible?-.72f:-.28f,-1,0},wo=new float[4],wd=new float[4];getView(v);Matrix.invertM(iv,0,v,0);Matrix.multiplyMV(wo,0,iv,0,o,0);Matrix.multiplyMV(wd,0,iv,0,d,0);float[] n={hudModel[8],hudModel[9],hudModel[10]},p={hudModel[12],hudModel[13],hudModel[14]};float den=wd[0]*n[0]+wd[1]*n[1]+wd[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((p[0]-wo[0])*n[0]+(p[1]-wo[1])*n[1]+(p[2]-wo[2])*n[2])/den;if(t<0)return null;float[] pt={wo[0]+t*wd[0],wo[1]+t*wd[1],wo[2]+t*wd[2],1},im=new float[16],loc=new float[4];if(!Matrix.invertM(im,0,hudModel,0))return null;Matrix.multiplyMV(loc,0,im,0,pt,0);if(Math.abs(loc[0])>hudHalfWidth||Math.abs(loc[1])>hudHalfHeight)return null;return new float[]{(loc[0]/hudHalfWidth+1)*512,(1-loc[1]/hudHalfHeight)*128};}
+    private float[] mapGazeToHud(){float[] v=new float[16],iv=new float[16],o={0,0,0,1},d={0,youtubeVisible?-.84f:-.38f,-1,0},wo=new float[4],wd=new float[4];getView(v);Matrix.invertM(iv,0,v,0);Matrix.multiplyMV(wo,0,iv,0,o,0);Matrix.multiplyMV(wd,0,iv,0,d,0);float[] n={hudModel[8],hudModel[9],hudModel[10]},p={hudModel[12],hudModel[13],hudModel[14]};float den=wd[0]*n[0]+wd[1]*n[1]+wd[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((p[0]-wo[0])*n[0]+(p[1]-wo[1])*n[1]+(p[2]-wo[2])*n[2])/den;if(t<0)return null;float[] pt={wo[0]+t*wd[0],wo[1]+t*wd[1],wo[2]+t*wd[2],1},im=new float[16],loc=new float[4];if(!Matrix.invertM(im,0,hudModel,0))return null;Matrix.multiplyMV(loc,0,im,0,pt,0);if(Math.abs(loc[0])>hudHalfWidth||Math.abs(loc[1])>hudHalfHeight)return null;return new float[]{(loc[0]/hudHalfWidth+1)*512,(1-loc[1]/hudHalfHeight)*128};}
 
     private void drawYoutubeScreen(int eyeW) {
       if(!youtubeVisible||youtubeProgram==0||youtubeTextureId==0||youtubeSurfaceTexture==null)return;
