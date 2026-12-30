@@ -653,7 +653,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       Log.e("MukhattatVR","Unable to create YouTube virtual display",error);
       youtubeRequested=false;
       if(youtubeControls!=null)youtubeControls.setVisibility(View.GONE);
-      if(renderer!=null){gl.queueEvent(()->renderer.closeYoutubeScreen());gl.requestRender();}
+      if(renderer!=null){renderer.closeYoutubeScreen();if(gl!=null)gl.requestRender();}
       status.setText("تعذر تشغيل شاشة يوتيوب الافتراضية");status.setVisibility(View.VISIBLE);
       status.postDelayed(()->status.setVisibility(View.GONE),3500L);
     }
@@ -662,7 +662,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void closeYoutube() {
     youtubeRequested=false;youtubeTouching=false;
     if(youtubeDisplay!=null){youtubeDisplay.close();youtubeDisplay=null;}
-    if(renderer!=null&&gl!=null){gl.queueEvent(()->renderer.closeYoutubeScreen());gl.requestRender();}
+    if(renderer!=null){renderer.closeYoutubeScreen();if(gl!=null)gl.requestRender();}
     if(youtubeControls!=null)youtubeControls.setVisibility(View.GONE);
     if(toolbarButtons!=null)setToolbarSelection(null);
   }
@@ -913,6 +913,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     int getMaxTextureSize() { return Math.max(2048, maxTextureSize); }
     boolean isTextureLimitReady() { return textureLimitReady; }
     void setStereo(boolean value) { stereo = value; }
+    boolean isStereo() { return stereo; }
     void openYoutubeScreen() {
       synchronized(this) {
         Matrix.transposeM(inverse,0,current,0);
