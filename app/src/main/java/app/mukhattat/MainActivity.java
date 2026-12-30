@@ -1014,7 +1014,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     synchronized void switchControlMode(boolean useTouch) {
       if(touchMode==useTouch)return;
       if(useTouch){Matrix.transposeM(inverse,0,current,0);Matrix.multiplyMM(view,0,inverse,0,center,0);Matrix.setIdentityM(current,0);System.arraycopy(view,0,center,0,16);touchMode=true;}
-      else{float[] preservedView=center.clone();if(hasSensor){System.arraycopy(lastSensor,0,current,0,16);Matrix.multiplyMM(center,0,current,0,preservedView,0);}else{System.arraycopy(preservedView,0,pendingView,0,16);preserveOnNextSensor=true;}touchMode=false;}
+      else{float[] preservedView=center.clone();if(hasSensor)System.arraycopy(lastSensor,0,current,0,16);else Matrix.setIdentityM(current,0);System.arraycopy(preservedView,0,pendingView,0,16);preserveOnNextSensor=true;touchMode=false;}
     }
     synchronized void updateTouchDelta(float yaw,float pitch) {
       if(!touchMode)return;Matrix.rotateM(center,0,(float)Math.toDegrees(-yaw),0f,1f,0f);Matrix.rotateM(center,0,(float)Math.toDegrees(pitch),1f,0f,0f);
