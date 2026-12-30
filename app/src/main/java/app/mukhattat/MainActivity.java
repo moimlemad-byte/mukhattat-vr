@@ -73,6 +73,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private HorizontalScrollView environmentScroll;
   private FrameLayout environmentsPanel;
   private boolean invertHorizontal, invertVertical;
+  private boolean campfireEffectsEnabled = true;
   private LinearLayout[] toolbarButtons;
   private volatile boolean panoramaLoadStarted = false;
   private TextView fpsLabel;
@@ -91,6 +92,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     touchControl = prefs.getBoolean("touch_control", false);
     invertHorizontal = prefs.getBoolean("invert_horizontal", true);
     invertVertical = prefs.getBoolean("invert_vertical", true);
+    campfireEffectsEnabled = prefs.getBoolean("campfire_effects", true);
     selectedEnvironment = prefs.getString("environment", "forest_slope");
     if (!isKnownEnvironment(selectedEnvironment)) selectedEnvironment = "forest_slope";
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -261,11 +263,16 @@ public class MainActivity extends Activity implements SensorEventListener {
     invY.setThumbTintList(ColorStateList.valueOf(0xffeeeeee)); invY.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
     invY.setChecked(invertVertical); invY.setOnCheckedChangeListener((v,on)->{invertVertical=on;prefs.edit().putBoolean("invert_vertical",on).apply();});
     settingsPanel.addView(invY,new LinearLayout.LayoutParams(-1,dp(48)));
+    Switch campfireSwitch = new Switch(this); campfireSwitch.setText("مؤثرات نار المخيم"); campfireSwitch.setTextColor(-1); campfireSwitch.setTextSize(14);
+    campfireSwitch.setThumbTintList(ColorStateList.valueOf(0xffeeeeee)); campfireSwitch.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
+    campfireSwitch.setChecked(campfireEffectsEnabled);
+    campfireSwitch.setOnCheckedChangeListener((v,on)->{campfireEffectsEnabled=on;prefs.edit().putBoolean("campfire_effects",on).apply();updateCampfireAudio();});
+    settingsPanel.addView(campfireSwitch,new LinearLayout.LayoutParams(-1,dp(48)));
     TextView lens=new TextView(this); lens.setText("العدسات والمسافة"); lens.setTextColor(-1); lens.setTextSize(15);
     lens.setPadding(0,dp(10),0,dp(6)); settingsPanel.addView(lens,new LinearLayout.LayoutParams(-1,-2));
     settingsPanel.addView(opticsPanel,new LinearLayout.LayoutParams(-1,-2)); opticsPanel.setVisibility(View.VISIBLE);
     Button reset=makeToolButton("","إعادة الضبط"); reset.setText("إعادة ضبط الإعدادات");
-    reset.setOnClickListener(v->{prefs.edit().clear().apply();setTouchControl(false);invX.setChecked(true);invY.setChecked(true);
+    reset.setOnClickListener(v->{prefs.edit().clear().apply();setTouchControl(false);invX.setChecked(true);invY.setChecked(true);campfireSwitch.setChecked(true);
       ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);renderer.recenter();controlTool.setText("التحكم: الجيروسكوب");});
     settingsPanel.addView(reset,new LinearLayout.LayoutParams(-1,dp(46)));
 
@@ -546,7 +553,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
   private void updateCampfireAudio() {
     releaseCampfireAudio();
-    if (!"campfire".equals(selectedEnvironment) || isGlassesMode()) return;
+    if (!"campfire".equals(selectedEnvironment) || !campfireEffectsEnabled || isGlassesMode()) return;
     try (android.content.res.AssetFileDescriptor afd = getAssets().openFd("campfire_crackle.wav")) {
       MediaPlayer player = new MediaPlayer();
       player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
@@ -1012,7 +1019,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
       GLES20.glUniform1i(sceneTexLoc, 0);
       GLES20.glUniform1f(sceneFireTimeLoc, (System.nanoTime() % 10000000000L) / 1000000000f);
-      GLES20.glUniform1f(sceneFireEnabledLoc, "campfire".equals(host.selectedEnvironment) ? 1f : 0f);
+      GLES20.glUniform1f(sceneFireEnabledLoc, ("campfire".equals(host.selectedEnvironment) && host.campfireEffectsEnabled) ? 1f : 0f);
 
       // Monoscopic 360° panorama is at optical infinity: both eyes must share the
       // exact same orientation and camera position to avoid unit-sphere parallax.
