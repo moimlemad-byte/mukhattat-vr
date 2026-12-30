@@ -37,6 +37,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Outline;
 import android.view.ViewOutlineProvider;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.LinearLayout;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
@@ -387,9 +388,9 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private GradientDrawable createGlassPill() {
     GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-      new int[] { 0xD05B6065, 0xC12C3035, 0xD01C2024 });
-    bg.setCornerRadius(dp(34));
-    bg.setStroke(dp(1), 0x35ffffff);
+      new int[] { 0xB51C1C1E, 0xA61C1C1E, 0x991C1C1E });
+    bg.setCornerRadius(dp(48));
+    bg.setStroke(dp(1), 0x2Bffffff);
     return bg;
   }
 
@@ -557,7 +558,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     b.setTextColor(0xffe6edf2); b.setTextSize(12);
     b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setPadding(dp(9),dp(6),dp(9),dp(6));
     b.setMinHeight(dp(42)); b.setMinimumHeight(dp(42));
-    b.setBackground(createRoundedBox(0xff303b46,0xff718392,12));
+    b.setBackground(createRoundedBox(0xB51C1C1E,0x2BFFFFFF,16));
     if (icon != 0) {
       android.graphics.drawable.Drawable d = getDrawable(icon);
       if ("home".equals(glyph) || "settings".equals(glyph) || "recenter".equals(glyph))
