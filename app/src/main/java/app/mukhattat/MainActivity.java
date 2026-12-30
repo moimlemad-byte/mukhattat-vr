@@ -26,6 +26,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -135,6 +136,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
     bottom.bottomMargin = dp(12);
     root.addView(center, bottom);
+    center.setVisibility(View.GONE);
 
     glassesButton = new Button(this);
     glassesButton.setText("وضع النظارة");
@@ -147,6 +149,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     gbp.setMargins(dp(8), dp(8), dp(12), dp(12));
     gbp.setMarginEnd(dp(12));
     root.addView(glassesButton, gbp);
+    glassesButton.setVisibility(View.GONE);
     glassesButton.setOnClickListener(v -> setGlassesMode(true));
 
     DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -283,25 +286,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       return insets;
     });
 
-    // Engineering-style vertical tool rail and settings sheet.
-    toolRail = new LinearLayout(this);
-    LinearLayout rail = toolRail;
-    rail.setOrientation(LinearLayout.VERTICAL);
-    rail.setGravity(Gravity.CENTER);
-    rail.setPadding(dp(6), dp(8), dp(6), dp(8));
-    rail.setBackground(createRoundedBox(0xee071a33, 0xff35c8ef, 16));
-    FrameLayout.LayoutParams railParams = new FrameLayout.LayoutParams(dp(62), -2, Gravity.START | Gravity.CENTER_VERTICAL);
-    railParams.setMarginStart(dp(10));
-    root.addView(rail, railParams);
-    Button homeTool = makeToolButton("home", "الرئيسية");
-    Button settingsTool = makeToolButton("settings", "الإعدادات");
-    Button recenterTool = makeToolButton("recenter", "إعادة التوسيط");
-    rail.addView(homeTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    rail.addView(settingsTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    rail.addView(recenterTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    homeTool.setOnClickListener(v -> settingsScroll.setVisibility(View.GONE));
-    settingsTool.setOnClickListener(v -> { opticsPanel.setVisibility(View.GONE); settingsScroll.setVisibility(settingsScroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); });
-    recenterTool.setOnClickListener(v -> recenterView());
+    // Settings sheet remains unchanged in this first toolbar-only prototype.
     settingsPanel = new LinearLayout(this);
     settingsPanel.setOrientation(LinearLayout.VERTICAL);
     settingsPanel.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -358,6 +343,45 @@ public class MainActivity extends Activity implements SensorEventListener {
     Button aarfonteinEnv = makeToolButton("", "ليل Aarfontein"); aarfonteinEnv.setText("ليل Aarfontein • 8K");
     aarfonteinEnv.setOnClickListener(v -> selectEnvironment("aarfontein_night"));
     settingsPanel.addView(aarfonteinEnv, new LinearLayout.LayoutParams(-1, dp(42)));
+
+    // Four-button horizontal glass toolbar prototype (panels are intentionally unchanged).
+    toolRail = new LinearLayout(this);
+    toolRail.setOrientation(LinearLayout.HORIZONTAL);
+    toolRail.setGravity(Gravity.CENTER);
+    toolRail.setPadding(dp(9), dp(7), dp(9), dp(7));
+    toolRail.setBackground(createGlassPill());
+    toolRail.setElevation(dp(12));
+    toolRail.setClipToOutline(true);
+    FrameLayout.LayoutParams railParams = new FrameLayout.LayoutParams(
+      ViewGroup.LayoutParams.WRAP_CONTENT, dp(64), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    railParams.bottomMargin = dp(14);
+    root.addView(toolRail, railParams);
+
+    android.widget.ImageButton environmentsTool = makeGlassIconButton(R.drawable.ic_toolbar_environments, "البيئات");
+    android.widget.ImageButton settingsTool = makeGlassIconButton(R.drawable.ic_toolbar_settings, "الإعدادات");
+    android.widget.ImageButton recenterTool = makeGlassIconButton(R.drawable.ic_toolbar_recenter, "التوسيط");
+    android.widget.ImageButton glassesTool = makeGlassIconButton(R.drawable.ic_toolbar_glasses, "النظارة");
+    for (android.widget.ImageButton item : new android.widget.ImageButton[] {
+      environmentsTool, settingsTool, recenterTool, glassesTool
+    }) {
+      LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+      itemParams.setMargins(dp(5), 0, dp(5), 0);
+      toolRail.addView(item, itemParams);
+    }
+    environmentsTool.setOnClickListener(v -> {
+      opticsPanel.setVisibility(View.GONE);
+      settingsScroll.setVisibility(View.VISIBLE);
+      settingsScroll.post(() -> settingsScroll.fullScroll(View.FOCUS_DOWN));
+    });
+    settingsTool.setOnClickListener(v -> {
+      opticsPanel.setVisibility(View.GONE);
+      boolean show = settingsScroll.getVisibility() != View.VISIBLE;
+      settingsScroll.setVisibility(show ? View.VISIBLE : View.GONE);
+      if (show) settingsScroll.post(() -> settingsScroll.scrollTo(0, 0));
+    });
+    recenterTool.setOnClickListener(v -> recenterView());
+    glassesTool.setOnClickListener(v -> setGlassesMode(true));
+
     settingsScroll.setVisibility(View.GONE);
     opticsPanel.setVisibility(View.GONE);
     gl.setOnTouchListener((view, event) -> {
@@ -383,6 +407,48 @@ public class MainActivity extends Activity implements SensorEventListener {
       status.setText("مُخطَّط VR  •  حرّك رأسك لاستكشاف الغابة 360°");
     }
     // Panorama decoding starts after the GL context reports its actual texture limit.
+  }
+
+
+  private android.widget.ImageButton makeGlassIconButton(int iconRes, String description) {
+    android.widget.ImageButton button = new android.widget.ImageButton(this);
+    android.graphics.drawable.Drawable icon = getDrawable(iconRes).mutate();
+    icon.setTint(0xffffffff);
+    icon.setBounds(0, 0, dp(24), dp(24));
+    button.setImageDrawable(icon);
+    button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+    button.setPadding(0, 0, 0, 0);
+    button.setBackground(createGlassCircle());
+    button.setContentDescription(description);
+    button.setFocusable(true);
+    button.setElevation(dp(5));
+    button.setOnTouchListener((view, event) -> {
+      if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+        view.animate().scaleX(0.91f).scaleY(0.91f).setDuration(80).start();
+      } else if (event.getAction() == android.view.MotionEvent.ACTION_UP ||
+                 event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+        view.animate().scaleX(1f).scaleY(1f).setDuration(270)
+          .setInterpolator(new OvershootInterpolator(2.2f)).start();
+      }
+      return false;
+    });
+    return button;
+  }
+
+  private GradientDrawable createGlassCircle() {
+    GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+      new int[] { 0xC65A6066, 0xB52B3035, 0xC21D2227 });
+    bg.setShape(GradientDrawable.OVAL);
+    bg.setStroke(dp(1), 0x32ffffff);
+    return bg;
+  }
+
+  private GradientDrawable createGlassPill() {
+    GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+      new int[] { 0xD05B6065, 0xC12C3035, 0xD01C2024 });
+    bg.setCornerRadius(dp(34));
+    bg.setStroke(dp(1), 0x35ffffff);
+    return bg;
   }
 
   private GradientDrawable createRoundedBox(int bgColor, int strokeColor, float radiusDp) {
