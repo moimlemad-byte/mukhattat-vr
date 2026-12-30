@@ -61,7 +61,9 @@ public class MainActivity extends Activity implements SensorEventListener {
   private Button glassesButton, exitGlasses, centerButton;
   private SeekBar ipdSeek, distortionSeek;
   private TextView ipdLabel, distortionLabel;
-  private LinearLayout opticsPanel, settingsPanel;
+  private LinearLayout opticsPanel, settingsPanel, toolRail;
+  private TextView fpsLabel;
+  private String selectedEnvironment = "forest_slope";
   private boolean touchControl = false;
   private float touchLastX, touchLastY, touchYaw, touchPitch;
   private View eyeDivider;
@@ -102,6 +104,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
     top.topMargin = dp(10);
     root.addView(status, top);
+
+    fpsLabel = new TextView(this);
+    fpsLabel.setTextColor(0xffaeeeff); fpsLabel.setTextSize(11);
+    fpsLabel.setPadding(dp(7), dp(3), dp(7), dp(3));
+    fpsLabel.setBackground(createRoundedBox(0x99081720, 0x33ffffff, 8));
+    FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+    fp.setMarginEnd(dp(12)); fp.topMargin = dp(10); root.addView(fpsLabel, fp);
+    fpsLabel.setVisibility(View.GONE);
 
     loading = new ProgressBar(this);
     FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER);
@@ -262,7 +272,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     });
 
     // Engineering-style vertical tool rail and settings sheet.
-    LinearLayout rail = new LinearLayout(this);
+    toolRail = new LinearLayout(this);
+    LinearLayout rail = toolRail;
     rail.setOrientation(LinearLayout.VERTICAL);
     rail.setGravity(Gravity.CENTER);
     rail.setPadding(dp(6), dp(8), dp(6), dp(8));
@@ -277,7 +288,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     rail.addView(settingsTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
     rail.addView(recenterTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
     homeTool.setOnClickListener(v -> settingsPanel.setVisibility(View.GONE));
-    settingsTool.setOnClickListener(v -> settingsPanel.setVisibility(settingsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+    settingsTool.setOnClickListener(v -> { opticsPanel.setVisibility(View.GONE); settingsPanel.setVisibility(settingsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); });
     recenterTool.setOnClickListener(v -> recenterView());
     settingsPanel = new LinearLayout(this);
     settingsPanel.setOrientation(LinearLayout.VERTICAL);
@@ -285,6 +296,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsPanel.setBackground(createRoundedBox(0xf20a2038, 0xff35c8ef, 16));
     settingsPanel.setElevation(dp(8));
     FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(330), -2, Gravity.CENTER);
+    sp.setMarginStart(dp(78)); sp.setMarginEnd(dp(12));
     root.addView(settingsPanel, sp);
     TextView st = new TextView(this);
     st.setText("⚙  إعدادات المنظومة"); st.setTextColor(0xff65dcff); st.setTextSize(18);
@@ -295,7 +307,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsPanel.addView(controlTool, new LinearLayout.LayoutParams(-1, dp(46)));
     Button opticsTool = makeToolButton("", "إعدادات العدسات");
     opticsTool.setText("إعدادات العدسات والمسافة بين العينين");
-    opticsTool.setOnClickListener(v -> opticsPanel.setVisibility(opticsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+    opticsTool.setOnClickListener(v -> { settingsPanel.setVisibility(View.GONE); FrameLayout.LayoutParams op=(FrameLayout.LayoutParams)opticsPanel.getLayoutParams(); op.gravity=Gravity.CENTER_VERTICAL | Gravity.END; op.setMarginEnd(dp(14)); opticsPanel.setLayoutParams(op); opticsPanel.setVisibility(opticsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); });
     settingsPanel.addView(opticsTool, new LinearLayout.LayoutParams(-1, dp(46)));
     Button stereoTool = makeToolButton("", "وضع النظارة");
     stereoTool.setText("تفعيل / إيقاف وضع النظارة");
@@ -312,7 +324,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) { touchLastX=event.getX(); touchLastY=event.getY(); return true; }
       if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
         float dx=event.getX()-touchLastX, dy=event.getY()-touchLastY; touchLastX=event.getX(); touchLastY=event.getY();
-        touchYaw += dx*0.004f; touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+dy*0.004f));
+        touchYaw -= dx*0.004f; touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch-dy*0.004f));
         renderer.updateTouchRotation(touchYaw,touchPitch); return true;
       }
       return event.getAction()==android.view.MotionEvent.ACTION_UP || event.getAction()==android.view.MotionEvent.ACTION_CANCEL;
@@ -408,6 +420,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     exitGlasses.removeCallbacks(hideExitRunnable);
     int v = enabled ? View.GONE : View.VISIBLE;
     status.setVisibility(v);
+    fpsLabel.setVisibility(enabled ? View.GONE : View.GONE);
+    if (toolRail != null) toolRail.setVisibility(v);
+    if (settingsPanel != null) settingsPanel.setVisibility(View.GONE);
     centerButton.setVisibility(v);
     glassesButton.setVisibility(v);
     opticsPanel.setVisibility(v);
