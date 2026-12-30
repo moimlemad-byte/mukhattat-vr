@@ -372,7 +372,7 @@ public class MainActivity extends Activity implements SensorEventListener {
           }
         } else if(youtubeTouching) {
           if(mapped!=null){youtubeLastX=mapped[0];youtubeLastY=mapped[1];}
-          if(youtubeDisplay!=null)dispatchYoutubeTouch(action,youtubeLastX,youtubeLastY,youtubeDownTime);
+          if(youtubeDisplay!=null)youtubeDisplay.dispatchTouch(action,youtubeLastX,youtubeLastY,youtubeDownTime);
           if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)youtubeTouching=false;
           return true;
         }
