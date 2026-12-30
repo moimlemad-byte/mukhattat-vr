@@ -358,7 +358,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         if(!renderer.isHudVisible() && action==android.view.MotionEvent.ACTION_DOWN && event.getY()>view.getHeight()*0.78f){renderer.setHudVisible(true);return true;}
         if(isGlassesMode()) {
           if(renderer!=null && renderer.isHudVisible() && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_UP)){if(action==android.view.MotionEvent.ACTION_UP)renderer.activateGazeHud();return true;}
-          if(youtubeDisplay!=null && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_UP)) {
+          if(youtubeDisplay!=null && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_MOVE || action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_CANCEL)) {
             if(action==android.view.MotionEvent.ACTION_DOWN) youtubeDownTime=event.getDownTime();
             dispatchYoutubeTouch(action,640f,360f,youtubeDownTime);
           }
