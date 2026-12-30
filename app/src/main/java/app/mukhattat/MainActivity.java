@@ -61,7 +61,9 @@ public class MainActivity extends Activity implements SensorEventListener {
   private Button glassesButton, exitGlasses, centerButton;
   private SeekBar ipdSeek, distortionSeek;
   private TextView ipdLabel, distortionLabel;
-  private LinearLayout opticsPanel;
+  private LinearLayout opticsPanel, settingsPanel;
+  private boolean touchControl = false;
+  private float touchLastX, touchLastY, touchYaw, touchPitch;
   private View eyeDivider;
   private SharedPreferences prefs;
   private final Runnable hideExitRunnable = () -> {
@@ -72,6 +74,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     super.onCreate(state);
     setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     prefs = getSharedPreferences("vr_settings", MODE_PRIVATE);
+    touchControl = prefs.getBoolean("touch_control", false);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(
       View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
@@ -258,7 +261,63 @@ public class MainActivity extends Activity implements SensorEventListener {
       return insets;
     });
 
-    setContentView(root);
+    // Engineering-style vertical tool rail and settings sheet.
+    LinearLayout rail = new LinearLayout(this);
+    rail.setOrientation(LinearLayout.VERTICAL);
+    rail.setGravity(Gravity.CENTER);
+    rail.setPadding(dp(6), dp(8), dp(6), dp(8));
+    rail.setBackground(createRoundedBox(0xee071a33, 0xff35c8ef, 16));
+    FrameLayout.LayoutParams railParams = new FrameLayout.LayoutParams(dp(62), -2, Gravity.START | Gravity.CENTER_VERTICAL);
+    railParams.setMarginStart(dp(10));
+    root.addView(rail, railParams);
+    Button homeTool = makeToolButton("⌂", "الرئيسية");
+    Button settingsTool = makeToolButton("⚙", "الإعدادات");
+    Button recenterTool = makeToolButton("◎", "إعادة التوسيط");
+    rail.addView(homeTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    rail.addView(settingsTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    rail.addView(recenterTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    homeTool.setOnClickListener(v -> settingsPanel.setVisibility(View.GONE));
+    settingsTool.setOnClickListener(v -> settingsPanel.setVisibility(settingsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+    recenterTool.setOnClickListener(v -> renderer.recenter());
+    settingsPanel = new LinearLayout(this);
+    settingsPanel.setOrientation(LinearLayout.VERTICAL);
+    settingsPanel.setPadding(dp(14), dp(12), dp(14), dp(12));
+    settingsPanel.setBackground(createRoundedBox(0xf20a2038, 0xff35c8ef, 16));
+    settingsPanel.setElevation(dp(8));
+    FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(330), -2, Gravity.CENTER);
+    root.addView(settingsPanel, sp);
+    TextView st = new TextView(this);
+    st.setText("⚙  إعدادات المنظومة"); st.setTextColor(0xff65dcff); st.setTextSize(18);
+    settingsPanel.addView(st, new LinearLayout.LayoutParams(-1, -2));
+    Button controlTool = makeToolButton("", "تبديل طريقة التحكم");
+    controlTool.setText(touchControl ? "التحكم: لمس الشاشة" : "التحكم: الجيروسكوب");
+    controlTool.setOnClickListener(v -> { setTouchControl(!touchControl); controlTool.setText(touchControl ? "التحكم: لمس الشاشة" : "التحكم: الجيروسكوب"); });
+    settingsPanel.addView(controlTool, new LinearLayout.LayoutParams(-1, dp(46)));
+    Button opticsTool = makeToolButton("", "إعدادات العدسات");
+    opticsTool.setText("إعدادات العدسات والمسافة بين العينين");
+    opticsTool.setOnClickListener(v -> opticsPanel.setVisibility(opticsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+    settingsPanel.addView(opticsTool, new LinearLayout.LayoutParams(-1, dp(46)));
+    Button stereoTool = makeToolButton("", "وضع النظارة");
+    stereoTool.setText("تفعيل / إيقاف وضع النظارة");
+    stereoTool.setOnClickListener(v -> setGlassesMode(!isGlassesMode()));
+    settingsPanel.addView(stereoTool, new LinearLayout.LayoutParams(-1, dp(46)));
+    Button resetTool = makeToolButton("", "إعادة الضبط");
+    resetTool.setText("إعادة ضبط إعدادات التحكم والعدسات");
+    resetTool.setOnClickListener(v -> { prefs.edit().clear().apply(); setTouchControl(false); ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM); distortionSeek.setProgress(BARREL_DEFAULT_PCT); renderer.recenter(); controlTool.setText("التحكم: الجيروسكوب"); });
+    settingsPanel.addView(resetTool, new LinearLayout.LayoutParams(-1, dp(46)));
+    settingsPanel.setVisibility(View.GONE);
+    opticsPanel.setVisibility(View.GONE);
+    gl.setOnTouchListener((view, event) -> {
+      if (!touchControl || isGlassesMode()) return false;
+      if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) { touchLastX=event.getX(); touchLastY=event.getY(); return true; }
+      if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+        float dx=event.getX()-touchLastX, dy=event.getY()-touchLastY; touchLastX=event.getX(); touchLastY=event.getY();
+        touchYaw += dx*0.004f; touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+dy*0.004f));
+        renderer.updateTouchRotation(touchYaw,touchPitch); return true;
+      }
+      return event.getAction()==android.view.MotionEvent.ACTION_UP || event.getAction()==android.view.MotionEvent.ACTION_CANCEL;
+    });
+        setContentView(root);
     root.requestApplyInsets();
 
     sensors = (SensorManager)getSystemService(SENSOR_SERVICE);
@@ -362,6 +421,20 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private boolean isGlassesMode() { return renderer != null && renderer.isStereo(); }
 
+  private Button makeToolButton(String glyph, String description) {
+    Button b = new Button(this); b.setText(glyph == null || glyph.isEmpty() ? description : glyph);
+    b.setTextColor(0xffdff6ff); b.setTextSize(glyph == null || glyph.isEmpty() ? 12 : 22);
+    b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setPadding(dp(5),dp(4),dp(5),dp(4));
+    b.setBackground(createRoundedBox(0xff102d4b,0xff35c8ef,10)); b.setContentDescription(description); return b;
+  }
+
+  private void setTouchControl(boolean enabled) {
+    touchControl=enabled; prefs.edit().putBoolean("touch_control",enabled).apply();
+    if(sensors!=null) sensors.unregisterListener(this);
+    if(!enabled && sensors!=null && rotationSensor!=null && gl!=null && gl.isShown()) sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);
+    if(enabled && renderer!=null) renderer.updateTouchRotation(touchYaw,touchPitch);
+  }
+
   @Override public void onBackPressed() {
     if (isGlassesMode()) { setGlassesMode(false); return; }
     super.onBackPressed();
@@ -370,7 +443,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override protected void onResume() {
     super.onResume();
     if (gl != null) gl.onResume();
-    if (sensors != null && rotationSensor != null)
+    if (!touchControl && sensors != null && rotationSensor != null)
       sensors.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
   }
 
@@ -381,7 +454,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override public void onSensorChanged(SensorEvent event) {
-    if (rotationSensor == null || event.sensor.getType() != rotationSensor.getType()) return;
+    if (touchControl || rotationSensor == null || event.sensor.getType() != rotationSensor.getType()) return;
     float[] raw = new float[9];
     float[] remapped = new float[9];
     SensorManager.getRotationMatrixFromVector(raw, event.values);
@@ -542,6 +615,13 @@ public class MainActivity extends Activity implements SensorEventListener {
     synchronized void updateRotation(float[] m) {
       System.arraycopy(m, 0, current, 0, 16);
       if (!hasRotation) { System.arraycopy(m, 0, center, 0, 16); hasRotation = true; }
+    }
+    synchronized void updateTouchRotation(float yaw, float pitch) {
+      float[] m=new float[16]; Matrix.setIdentityM(m,0);
+      Matrix.rotateM(m,0,(float)Math.toDegrees(-yaw),0f,1f,0f);
+      Matrix.rotateM(m,0,(float)Math.toDegrees(pitch),1f,0f,0f);
+      System.arraycopy(m,0,current,0,16);
+      if(!hasRotation){System.arraycopy(m,0,center,0,16);hasRotation=true;}
     }
     void setStereo(boolean value) { stereo = value; }
     boolean isStereo() { return stereo; }
