@@ -8,6 +8,8 @@ import android.hardware.display.VirtualDisplay;
 import android.graphics.SurfaceTexture;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.net.Uri;
+import android.util.Log;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.MotionEvent;
@@ -48,6 +50,7 @@ public final class YoutubeVirtualDisplay implements AutoCloseable {
             surface.release();
             throw new IllegalStateException("تعذر إنشاء شاشة YouTube الافتراضية");
         }
+        Log.i("MukhattatVR", "YouTube VirtualDisplay configured: " + WIDTH + "x" + HEIGHT + " @ " + metrics.densityDpi + "dpi");
         presentation = new YoutubePresentation(activity, virtualDisplay.getDisplay());
         presentation.show();
     }
@@ -60,6 +63,12 @@ public final class YoutubeVirtualDisplay implements AutoCloseable {
     public void goBack() {
         WebView view = presentation.webView;
         if (!closed && view != null && view.canGoBack()) view.goBack();
+    }
+
+    public void search(String query) {
+        WebView view = presentation.webView;
+        if (closed || view == null || query == null || query.trim().isEmpty()) return;
+        view.loadUrl("https://www.youtube.com/results?search_query=" + Uri.encode(query.trim()));
     }
 
     public void dispatchTouch(int action, float x, float y, long downTime) {
