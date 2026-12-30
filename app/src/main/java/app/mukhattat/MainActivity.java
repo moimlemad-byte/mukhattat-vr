@@ -724,7 +724,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(toolRail!=null)toolRail.setVisibility(View.GONE);
     if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
     if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
-    if(fpsLabel!=null&&!isGlassesMode())fpsLabel.setVisibility(View.VISIBLE);
+    if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
+    if(status!=null)status.setVisibility(View.GONE);
     if(renderer!=null)renderer.setHudVisible(false);
     if(renderer!=null){gl.queueEvent(()->renderer.openYoutubeScreen());gl.requestRender();}
     createYoutubeDisplayIfReady();
@@ -1404,7 +1405,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         final String touchStats = host.youtubeRequested ? host.consumeTouchLatencyStats() : "touch=inactive";
         if(host.youtubeRequested) Log.i(TAG,"YouTube telemetry: render_fps="+measuredFps+", "+touchStats);
         host.runOnUiThread(() -> {
-          if ((System.currentTimeMillis() < host.fpsDisplayUntil || host.youtubeRequested) && !host.isGlassesMode()) {
+          if (System.currentTimeMillis() < host.fpsDisplayUntil && !host.youtubeRequested && !host.isGlassesMode()) {
             String stats="FPS: " + measuredFps;
             if(host.youtubeRequested)stats+="  •  "+touchStats;
             host.fpsLabel.setText(stats);
