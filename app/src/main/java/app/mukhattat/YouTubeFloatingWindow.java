@@ -1,12 +1,15 @@
 package app.mukhattat;
 
 import android.app.Activity;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -16,7 +19,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 
-/** A transparent, native Android overlay containing one ordinary mobile WebView. */
+/** One ordinary WebView anchored to a fixed yaw/pitch in the 360-degree room. */
 final class YouTubeFloatingWindow {
   private final Activity activity;
   private final FrameLayout root;
@@ -26,48 +29,40 @@ final class YouTubeFloatingWindow {
   private WebView web;
   private View customView;
   private WebChromeClient.CustomViewCallback customViewCallback;
+  private ResizeArc resizeArc;
   private boolean open, landscapePage;
-  private int pageWidthDp = 270, pageHeightDp = 430, minWidthDp = 210;
-  private float dragX, dragY, startX, startY;
+  private float cameraYaw, cameraPitch, anchorYaw, anchorPitch;
+  private float baseScale = 1f, resizeStartScale, resizeStartDistance;
+  private float dragStartX, dragStartY, dragStartAnchorYaw, dragStartAnchorPitch;
+  private boolean hasCamera, hasAnchor;
+  private int basePageWidth, basePageHeight;
 
   YouTubeFloatingWindow(Activity activity, FrameLayout root, Runnable onClosed) {
-    this.activity = activity;
-    this.root = root;
-    this.onClosed = onClosed;
+    this.activity = activity; this.root = root; this.onClosed = onClosed;
   }
-
   boolean isOpen() { return open; }
 
   void show() {
     if (open) return;
     open = true;
     overlay = new FrameLayout(activity);
-    overlay.setClipChildren(false);
-    overlay.setClipToPadding(false);
+    overlay.setClipChildren(false); overlay.setClipToPadding(false);
     overlay.setBackgroundColor(Color.TRANSPARENT);
-
     stack = new LinearLayout(activity);
     stack.setOrientation(LinearLayout.VERTICAL);
     stack.setGravity(Gravity.CENTER_HORIZONTAL);
-    stack.setClipChildren(false);
-    stack.setClipToPadding(false);
+    stack.setClipChildren(false); stack.setClipToPadding(false);
     overlay.addView(stack, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
     page = new FrameLayout(activity);
     page.setBackground(roundRect(Color.WHITE, 22, 0x22000000, 1));
-    page.setElevation(dp(16));
-    page.setClipToOutline(true);
-    web = new WebView(activity);
-    web.setBackgroundColor(Color.WHITE);
+    page.setElevation(dp(16)); page.setClipToOutline(true);
+    web = new WebView(activity); web.setBackgroundColor(Color.WHITE);
     WebSettings settings = web.getSettings();
-    settings.setJavaScriptEnabled(true);
-    settings.setDomStorageEnabled(true);
-    settings.setDatabaseEnabled(true);
-    settings.setLoadWithOverviewMode(true);
-    settings.setUseWideViewPort(true);
-    settings.setMediaPlaybackRequiresUserGesture(false);
-    settings.setSupportZoom(true);
-    settings.setBuiltInZoomControls(false);
+    settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
+    settings.setDatabaseEnabled(true); settings.setLoadWithOverviewMode(true);
+    settings.setUseWideViewPort(true); settings.setMediaPlaybackRequiresUserGesture(false);
+    settings.setSupportZoom(true); settings.setBuiltInZoomControls(false);
     settings.setDisplayZoomControls(false);
     CookieManager.getInstance().setAcceptCookie(true);
     CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
@@ -75,100 +70,131 @@ final class YouTubeFloatingWindow {
     web.setWebChromeClient(new WebChromeClient() {
       @Override public void onShowCustomView(View view, CustomViewCallback callback) {
         if (!open) { callback.onCustomViewHidden(); return; }
-        customView = view;
-        customViewCallback = callback;
+        customView = view; customViewCallback = callback;
         stack.setVisibility(View.GONE);
         overlay.addView(view, new FrameLayout.LayoutParams(-1, -1));
       }
       @Override public void onHideCustomView() { exitFullscreen(); }
     });
     page.addView(web, new FrameLayout.LayoutParams(-1, -1));
-    stack.addView(page, new LinearLayout.LayoutParams(dp(pageWidthDp), dp(pageHeightDp)));
+    stack.addView(page, new LinearLayout.LayoutParams(dp(200), dp(300)));
     web.loadUrl("https://m.youtube.com/");
 
     toolbar = new LinearLayout(activity);
-    toolbar.setOrientation(LinearLayout.HORIZONTAL);
-    toolbar.setGravity(Gravity.CENTER);
+    toolbar.setOrientation(LinearLayout.HORIZONTAL); toolbar.setGravity(Gravity.CENTER);
     toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-    GradientDrawable glass = roundRect(0xA91A2027, 28, 0x55FFFFFF, 1);
-    toolbar.setBackground(glass);
+    toolbar.setBackground(roundRect(0xA91A2027, 28, 0x55FFFFFF, 1));
     toolbar.setElevation(dp(9));
-    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(pageWidthDp), dp(48));
-    tp.topMargin = dp(8);
-    stack.addView(toolbar, tp);
+    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(200), dp(46));
+    tp.topMargin = dp(8); stack.addView(toolbar, tp);
     addTool(R.drawable.ic_yw_plus, "تكبير الصفحة", () -> { if (web != null) web.zoomIn(); });
     addTool(R.drawable.ic_yw_minus, "تصغير الصفحة", () -> { if (web != null) web.zoomOut(); });
     addTool(R.drawable.ic_yw_rotate, "تبديل طولي وعرضي", this::toggleOrientation);
     addTool(R.drawable.ic_yw_search, "بحث", this::focusSearch);
     addTool(R.drawable.ic_yw_forward, "التالي", () -> { if (web != null && web.canGoForward()) web.goForward(); });
+    ImageButton recenter = iconButton(R.drawable.ic_toolbar_recenter, "توسيط النافذة");
+    toolbar.addView(recenter, new LinearLayout.LayoutParams(dp(38), dp(44)));
+    recenter.setOnClickListener(v -> recenterInRoom());
 
     handleRow = new LinearLayout(activity);
-    handleRow.setGravity(Gravity.CENTER);
-    handleRow.setOrientation(LinearLayout.HORIZONTAL);
+    handleRow.setGravity(Gravity.CENTER); handleRow.setOrientation(LinearLayout.HORIZONTAL);
     handleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, dp(30));
-    hp.topMargin = dp(5);
-    stack.addView(handleRow, hp);
+    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, dp(32));
+    hp.topMargin = dp(5); stack.addView(handleRow, hp);
     ImageButton close = iconButton(R.drawable.ic_yw_close, "إغلاق يوتيوب");
-    close.setBackground(roundRect(0xBB252A30, 50, 0x55FFFFFF, 1));
-    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(28), dp(28));
-    cp.rightMargin = dp(12);
-    handleRow.addView(close, cp);
+    close.setBackground(roundRect(0xFF343A40, 50, 0x00FFFFFF, 0));
+    close.setPadding(dp(5), dp(5), dp(5), dp(5));
+    handleRow.addView(close, new LinearLayout.LayoutParams(dp(28), dp(28)));
     close.setOnClickListener(v -> close());
     View grip = new View(activity);
-    GradientDrawable gripBg = roundRect(0xF2FFFFFF, 50, 0x00FFFFFF, 0);
-    grip.setBackground(gripBg);
+    grip.setBackground(roundRect(0xF2FFFFFF, 50, 0x00FFFFFF, 0));
     LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(92), dp(5));
-    handleRow.addView(grip, gp);
+    gp.leftMargin = dp(10); handleRow.addView(grip, gp);
     handleRow.setOnTouchListener(this::dragWindow);
+
+    resizeArc = new ResizeArc();
+    FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM | Gravity.RIGHT);
+    rp.rightMargin = -dp(4); rp.bottomMargin = dp(48);
+    overlay.addView(resizeArc, rp);
+    resizeArc.setOnTouchListener(this::resizeWindow);
 
     root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
     overlay.bringToFront();
-    overlay.post(this::fitToScreen);
+    overlay.post(() -> {
+      if (!open) return;
+      updateBaseDimensions();
+      stack.setPivotX(stack.getWidth() / 2f); stack.setPivotY(stack.getHeight() / 2f);
+      baseScale = 1f; applyScale();
+      if (!hasAnchor && hasCamera) { anchorYaw = cameraYaw; anchorPitch = cameraPitch; hasAnchor = true; }
+      placeFromRoom();
+    });
+  }
+
+  void updateCameraOrientation(float yaw, float pitch) {
+    cameraYaw = yaw; cameraPitch = pitch; hasCamera = true;
+    if (!hasAnchor) { anchorYaw = yaw; anchorPitch = pitch; hasAnchor = true; }
+    if (overlay == null || stack == null || !open) return;
+    overlay.post(this::placeFromRoom);
+  }
+
+  private void placeFromRoom() {
+    if (!open || stack == null || overlay == null || stack.getWidth() == 0 || !hasAnchor) return;
+    float focal = root.getWidth() * 0.5f / (float)Math.tan(Math.toRadians(37.5));
+    float dx = wrapAngle(anchorYaw - cameraYaw);
+    float dy = anchorPitch - cameraPitch;
+    float x = (float)Math.tan(dx) * focal;
+    float y = (float)Math.tan(dy) * focal;
+    stack.setTranslationX(x);
+    stack.setTranslationY(y);
+    resizeArc.setTranslationX(x);
+    resizeArc.setTranslationY(y);
+  }
+
+  private void recenterInRoom() {
+    anchorYaw = cameraYaw; anchorPitch = cameraPitch; hasAnchor = true;
+    placeFromRoom();
+  }
+
+  private void updateBaseDimensions() {
+    if (root.getWidth() <= 0 || root.getHeight() <= 0) return;
+    float h = root.getHeight() * (landscapePage ? 0.68f : 0.72f);
+    float w = landscapePage ? h * (16f / 9f) : h * 0.65f;
+    basePageHeight = Math.max(dp(120), Math.round(h));
+    basePageWidth = Math.max(dp(100), Math.round(w));
+    page.getLayoutParams().width = basePageWidth;
+    page.getLayoutParams().height = basePageHeight;
+    page.requestLayout();
+    toolbar.getLayoutParams().width = basePageWidth;
+    toolbar.requestLayout();
+    stack.post(() -> {
+      stack.setPivotX(stack.getWidth() / 2f); stack.setPivotY(stack.getHeight() / 2f);
+      placeFromRoom();
+    });
   }
 
   private void addTool(int icon, String description, Runnable action) {
     ImageButton b = iconButton(icon, description);
-    toolbar.addView(b, new LinearLayout.LayoutParams(0, dp(46), 1f));
+    toolbar.addView(b, new LinearLayout.LayoutParams(0, dp(44), 1f));
     b.setOnClickListener(v -> action.run());
   }
-
   private ImageButton iconButton(int icon, String description) {
     ImageButton b = new ImageButton(activity);
-    b.setImageResource(icon);
-    b.setColorFilter(Color.WHITE);
+    b.setImageResource(icon); b.setColorFilter(Color.WHITE);
     b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-    b.setPadding(dp(11), dp(11), dp(11), dp(11));
-    b.setBackgroundColor(Color.TRANSPARENT);
-    b.setContentDescription(description);
-    b.setFocusable(true);
-    return b;
+    b.setPadding(dp(9), dp(9), dp(9), dp(9));
+    b.setBackgroundColor(Color.TRANSPARENT); b.setContentDescription(description);
+    b.setFocusable(true); return b;
   }
 
   private void toggleOrientation() {
     landscapePage = !landscapePage;
-    pageWidthDp = landscapePage ? 420 : 270;
-    pageHeightDp = landscapePage ? 260 : 430;
-    fitToScreen();
+    updateBaseDimensions();
   }
-
-  private void fitToScreen() {
-    if (!open || root == null || page == null || root.getWidth() == 0 || root.getHeight() == 0) return;
-    int safeW = Math.max(dp(180), root.getWidth() - dp(32));
-    int safeH = Math.max(dp(160), root.getHeight() - dp(56));
-    int w = Math.min(dp(pageWidthDp), safeW);
-    int h = Math.min(dp(pageHeightDp), Math.max(dp(120), safeH - dp(92)));
-    ViewGroup.LayoutParams pp = page.getLayoutParams();
-    pp.width = w; pp.height = h; page.setLayoutParams(pp);
-    ViewGroup.LayoutParams t = toolbar.getLayoutParams();
-    t.width = w; toolbar.setLayoutParams(t);
-    stack.measure(View.MeasureSpec.makeMeasureSpec(safeW, View.MeasureSpec.AT_MOST),
-        View.MeasureSpec.makeMeasureSpec(safeH, View.MeasureSpec.AT_MOST));
-    // Re-center after a size/orientation change; the full stack remains inside the safe viewport.
-    stack.setX(0f);
-    stack.setY(0f);
+  private void applyScale() {
+    if (stack == null) return;
+    stack.setScaleX(baseScale); stack.setScaleY(baseScale);
+    stack.setPivotX(stack.getWidth() / 2f); stack.setPivotY(stack.getHeight() / 2f);
   }
-
   private void focusSearch() {
     if (web == null) return;
     web.requestFocus();
@@ -176,72 +202,89 @@ final class YouTubeFloatingWindow {
   }
 
   private boolean dragWindow(View v, MotionEvent e) {
-    if (stack == null || root == null) return false;
+    if (!open || stack == null) return false;
+    float focal = Math.max(1f, root.getWidth() * 0.5f / (float)Math.tan(Math.toRadians(37.5)));
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
-        startX = e.getRawX(); startY = e.getRawY();
-        dragX = stack.getX(); dragY = stack.getY();
+        dragStartX = e.getRawX(); dragStartY = e.getRawY();
+        dragStartAnchorYaw = anchorYaw; dragStartAnchorPitch = anchorPitch; return true;
+      case MotionEvent.ACTION_MOVE:
+        anchorYaw = dragStartAnchorYaw + (e.getRawX() - dragStartX) / focal;
+        anchorPitch = dragStartAnchorPitch - (e.getRawY() - dragStartY) / focal;
+        placeFromRoom(); return true;
+      case MotionEvent.ACTION_UP:
+      case MotionEvent.ACTION_CANCEL: return true;
+    }
+    return false;
+  }
+
+  private boolean resizeWindow(View v, MotionEvent e) {
+    if (!open || stack == null) return false;
+    switch (e.getActionMasked()) {
+      case MotionEvent.ACTION_DOWN:
+        resizeStartScale = baseScale;
+        resizeStartDistance = (float)Math.hypot(e.getRawX(), e.getRawY());
         return true;
       case MotionEvent.ACTION_MOVE:
-        float nx = dragX + e.getRawX() - startX;
-        float ny = dragY + e.getRawY() - startY;
-        float minX = -stack.getLeft();
-        float maxX = root.getWidth() - stack.getRight();
-        float minY = -stack.getTop();
-        float maxY = root.getHeight() - stack.getBottom();
-        stack.setX(Math.max(minX, Math.min(maxX, nx)));
-        stack.setY(Math.max(minY, Math.min(maxY, ny)));
-        return true;
+        float dist = (float)Math.hypot(e.getRawX(), e.getRawY());
+        float delta = (e.getRawX() - e.getDownTime() * 0f); // keep the resize gesture independent of layout
+        float verticalDelta = e.getRawY();
+        float radialDelta = (float)Math.hypot(e.getRawX(), e.getRawY()) - resizeStartDistance;
+        baseScale = Math.max(0.60f, Math.min(1.30f, resizeStartScale + radialDelta / Math.max(dp(220), basePageHeight)));
+        applyScale(); return true;
       case MotionEvent.ACTION_UP:
-      case MotionEvent.ACTION_CANCEL:
-        return true;
+      case MotionEvent.ACTION_CANCEL: return true;
     }
     return false;
   }
 
   private void exitFullscreen() {
     if (customView != null && overlay != null) {
-      overlay.removeView(customView);
-      customView = null;
+      overlay.removeView(customView); customView = null;
       stack.setVisibility(View.VISIBLE);
       if (customViewCallback != null) customViewCallback.onCustomViewHidden();
       customViewCallback = null;
-      fitToScreen();
     }
   }
-
   void close() {
     if (!open) return;
-    open = false;
-    exitFullscreen();
+    open = false; exitFullscreen();
     if (web != null) {
-      try {
-        web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){v.pause();v.removeAttribute('src');v.load();});", null);
-        web.stopLoading();
-        web.onPause();
-        web.loadUrl("about:blank");
-        web.removeAllViews();
-        web.destroy();
-      } catch (Exception ignored) {}
+      try { web.stopLoading(); web.onPause(); web.loadUrl("about:blank"); web.removeAllViews(); web.destroy(); }
+      catch (Exception ignored) {}
       web = null;
     }
-    if (overlay != null) {
-      root.removeView(overlay);
-      overlay = null;
-    }
-    stack = null; page = null; toolbar = null; handleRow = null;
+    if (overlay != null) { root.removeView(overlay); overlay = null; }
+    stack = null; page = null; toolbar = null; handleRow = null; resizeArc = null;
     if (onClosed != null) onClosed.run();
   }
 
+  private float wrapAngle(float a) {
+    while (a > Math.PI) a -= (float)(Math.PI * 2);
+    while (a < -Math.PI) a += (float)(Math.PI * 2);
+    return a;
+  }
   private GradientDrawable roundRect(int color, float radiusDp, int strokeColor, int strokeDp) {
-    GradientDrawable d = new GradientDrawable();
-    d.setColor(color);
+    GradientDrawable d = new GradientDrawable(); d.setColor(color);
     d.setCornerRadius(dp(radiusDp));
     if (strokeDp > 0) d.setStroke(dp(strokeDp), strokeColor);
     return d;
   }
-
   private int dp(float value) {
     return (int)(value * activity.getResources().getDisplayMetrics().density + 0.5f);
+  }
+
+  private final class ResizeArc extends View {
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    ResizeArc() { super(activity); setContentDescription("سحب لتكبير أو تصغير النافذة"); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+    @Override protected void onDraw(Canvas canvas) {
+      super.onDraw(canvas);
+      paint.setColor(Color.WHITE); paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(dp(4)); paint.setStrokeCap(Paint.Cap.ROUND);
+      float pad = dp(4), r = dp(22);
+      RectF oval = new RectF(pad, pad, pad + 2*r, pad + 2*r);
+      canvas.drawArc(oval, 0, 90, false, paint);
+    }
   }
 }
