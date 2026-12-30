@@ -162,13 +162,13 @@ final class YouTubeFloatingWindow {
     basePageHeight = Math.max(dp(120), Math.round(h));
     basePageWidth = Math.max(dp(100), Math.round(w));
     int contentWidth = Math.max(dp(220), basePageWidth);
-    int compositeWidth = contentWidth + dp(36);
+    int compositeWidth = contentWidth;
     FrameLayout.LayoutParams pageLp = (FrameLayout.LayoutParams) page.getLayoutParams();
-    pageLp.leftMargin = (compositeWidth - dp(36) - basePageWidth) / 2;
+    pageLp.leftMargin = (compositeWidth - basePageWidth) / 2;
     pageLp.width = basePageWidth; pageLp.height = basePageHeight;
     page.setLayoutParams(pageLp);
     FrameLayout.LayoutParams toolbarLp = (FrameLayout.LayoutParams) toolbar.getLayoutParams();
-    toolbarLp.width = contentWidth; toolbarLp.leftMargin = dp(18);
+    toolbarLp.width = contentWidth; toolbarLp.leftMargin = 0;
     toolbarLp.topMargin = basePageHeight + dp(8); toolbar.setLayoutParams(toolbarLp);
     FrameLayout.LayoutParams stackLp = (FrameLayout.LayoutParams) stack.getLayoutParams();
     stackLp.width = compositeWidth; stackLp.height = basePageHeight + dp(94);
@@ -184,7 +184,7 @@ final class YouTubeFloatingWindow {
 
   private void updateResizeArcPosition() {
     if (resizeArc == null || stack == null || root.getWidth() == 0) return;
-    float pageLeft = (stack.getWidth() - dp(36) - page.getWidth()) * 0.5f;
+    float pageLeft = (stack.getWidth() - page.getWidth()) * 0.5f;
     float left = pageLeft + page.getWidth() + dp(4);
     float top = page.getHeight() - dp(32);
     resizeArc.setX(left); resizeArc.setY(top);
@@ -301,7 +301,7 @@ final class YouTubeFloatingWindow {
       super.onDraw(canvas);
       paint.setColor(Color.WHITE); paint.setStyle(Paint.Style.STROKE);
       paint.setStrokeWidth(dp(4)); paint.setStrokeCap(Paint.Cap.ROUND);
-      float pad = dp(4), r = dp(22);
+      float pad = dp(2), r = dp(13);
       RectF oval = new RectF(pad, pad, pad + 2*r, pad + 2*r);
       canvas.drawArc(oval, 0, 90, false, paint);
     }
