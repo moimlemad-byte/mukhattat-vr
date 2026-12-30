@@ -1288,10 +1288,12 @@ public class MainActivity extends Activity implements SensorEventListener {
       if (fpsElapsed >= 1_000_000_000L) {
         final int measuredFps = Math.round(fpsFrames * 1_000_000_000f / fpsElapsed);
         fpsFrames = 0; fpsWindowStartNs = fpsNow;
+        final String touchStats = host.youtubeRequested ? host.consumeTouchLatencyStats() : "touch=inactive";
+        if(host.youtubeRequested) Log.i(TAG,"YouTube telemetry: render_fps="+measuredFps+", "+touchStats);
         host.runOnUiThread(() -> {
           if ((System.currentTimeMillis() < host.fpsDisplayUntil || host.youtubeRequested) && !host.isGlassesMode()) {
             String stats="FPS: " + measuredFps;
-            if(host.youtubeRequested)stats+="  •  "+host.consumeTouchLatencyStats();
+            if(host.youtubeRequested)stats+="  •  "+touchStats;
             host.fpsLabel.setText(stats);
             host.fpsLabel.setVisibility(View.VISIBLE);
           } else host.fpsLabel.setVisibility(View.GONE);
