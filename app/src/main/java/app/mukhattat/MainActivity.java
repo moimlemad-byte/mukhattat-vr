@@ -26,11 +26,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
+import android.content.res.ColorStateList;
+import android.graphics.Outline;
+import android.view.ViewOutlineProvider;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.LinearLayout;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
@@ -50,7 +57,6 @@ public class MainActivity extends Activity implements SensorEventListener {
   private static final int IPD_MAX_MM = 74;
   private static final int IPD_DEFAULT_MM = 63;
   private static final int BARREL_DEFAULT_PCT = 45;
-  private static final long EXIT_HIDE_DELAY_MS = 3500L;
 
   private GLSurfaceView gl;
   private PanoramaRenderer renderer;
@@ -58,20 +64,33 @@ public class MainActivity extends Activity implements SensorEventListener {
   private Sensor rotationSensor;
   private TextView status;
   private ProgressBar loading;
-  private Button glassesButton, exitGlasses, centerButton;
+
   private SeekBar ipdSeek, distortionSeek;
   private TextView ipdLabel, distortionLabel;
-  private LinearLayout opticsPanel;
+  private LinearLayout opticsPanel, settingsPanel, toolRail, environmentItems;
+  private ScrollView settingsScroll;
+  private HorizontalScrollView environmentScroll;
+  private FrameLayout environmentsPanel;
+  private boolean invertHorizontal, invertVertical;
+  private LinearLayout[] toolbarButtons;
+  private volatile boolean panoramaLoadStarted = false;
+  private TextView fpsLabel;
+  private volatile long fpsDisplayUntil;
+  private String selectedEnvironment = "forest_slope";
+  private boolean touchControl = false;
+  private float touchLastX, touchLastY, touchYaw, touchPitch;
   private View eyeDivider;
   private SharedPreferences prefs;
-  private final Runnable hideExitRunnable = () -> {
-    if (isGlassesMode() && exitGlasses != null) exitGlasses.setVisibility(View.GONE);
-  };
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
     setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     prefs = getSharedPreferences("vr_settings", MODE_PRIVATE);
+    touchControl = prefs.getBoolean("touch_control", false);
+    invertHorizontal = prefs.getBoolean("invert_horizontal", true);
+    invertVertical = prefs.getBoolean("invert_vertical", true);
+    selectedEnvironment = prefs.getString("environment", "forest_slope");
+    if (!isKnownEnvironment(selectedEnvironment)) selectedEnvironment = "forest_slope";
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(
       View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
@@ -84,9 +103,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     renderer = new PanoramaRenderer(this);
     gl.setRenderer(renderer);
     gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
-    gl.setOnClickListener(v -> {
-      if (isGlassesMode()) showExitButtonTemporarily();
-    });
     root.addView(gl, new FrameLayout.LayoutParams(-1, -1));
 
     status = new TextView(this);
@@ -95,34 +111,23 @@ public class MainActivity extends Activity implements SensorEventListener {
     status.setTextSize(12);
     status.setGravity(Gravity.CENTER);
     status.setPadding(dp(12), dp(6), dp(12), dp(6));
-    status.setBackground(createRoundedBox(0x99081720, 0x33ffffff, 10));
+    status.setBackground(createGlassPanel(10));
     FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
     top.topMargin = dp(10);
     root.addView(status, top);
 
+    fpsLabel = new TextView(this);
+    fpsLabel.setTextColor(0xffffffff); fpsLabel.setTextSize(11);
+    fpsLabel.setPadding(dp(7), dp(3), dp(7), dp(3));
+    fpsLabel.setBackground(createGlassPanel(8));
+    FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+    fp.setMarginEnd(dp(12)); fp.topMargin = dp(10); root.addView(fpsLabel, fp);
+    fpsLabel.setVisibility(View.GONE);
+
     loading = new ProgressBar(this);
+    if (Build.VERSION.SDK_INT >= 21) loading.setIndeterminateTintList(ColorStateList.valueOf(0xffffffff));
     FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER);
     root.addView(loading, loadingParams);
-
-    Button center = new Button(this);
-    center.setText("إعادة توسيط النظر");
-    center.setTextSize(13);
-    center.setAllCaps(false);
-    centerButton = center;
-    center.setOnClickListener(v -> renderer.recenter());
-    FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-    bottom.bottomMargin = dp(12);
-    root.addView(center, bottom);
-
-    glassesButton = new Button(this);
-    glassesButton.setText("وضع النظارة");
-    glassesButton.setTextSize(13);
-    glassesButton.setAllCaps(false);
-    FrameLayout.LayoutParams gbp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-    gbp.setMargins(dp(8), dp(8), dp(12), dp(12));
-    gbp.setMarginEnd(dp(12));
-    root.addView(glassesButton, gbp);
-    glassesButton.setOnClickListener(v -> setGlassesMode(true));
 
     DisplayMetrics dm = getResources().getDisplayMetrics();
     int landscapeWidthPx = Math.max(dm.widthPixels, dm.heightPixels);
@@ -131,14 +136,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     opticsPanel = new LinearLayout(this);
     opticsPanel.setOrientation(LinearLayout.VERTICAL);
     opticsPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
-    opticsPanel.setBackground(createRoundedBox(0xcc081720, 0x44ffffff, 12));
+    opticsPanel.setBackground(createGlassPanel(18));
     opticsPanel.setClipChildren(false);
     opticsPanel.setClipToPadding(false);
     FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
       panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.START);
     panelParams.setMarginStart(dp(12));
     panelParams.setMarginEnd(dp(12));
-    root.addView(opticsPanel, panelParams);
+    opticsPanel.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
 
     ipdLabel = new TextView(this);
     ipdLabel.setTextColor(0xffffffff);
@@ -147,7 +152,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     ipdSeek = new SeekBar(this);
     ipdSeek.setMax(IPD_MAX_MM - IPD_MIN_MM);
-    ipdSeek.setSplitTrack(false);
+    ipdSeek.setSplitTrack(false); tintSeekBarNeutral(ipdSeek);
     int savedIpd = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, prefs.getInt("ipd", IPD_DEFAULT_MM)));
     ipdSeek.setProgress(savedIpd - IPD_MIN_MM);
     opticsPanel.addView(createSliderRow(ipdSeek, IPD_MIN_MM + " مم", IPD_MAX_MM + " مم"),
@@ -175,7 +180,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     distortionSeek = new SeekBar(this);
     distortionSeek.setMax(100);
-    distortionSeek.setSplitTrack(false);
+    distortionSeek.setSplitTrack(false); tintSeekBarNeutral(distortionSeek);
     int savedDistortion = Math.max(0, Math.min(100, prefs.getInt("barrel_strength", BARREL_DEFAULT_PCT)));
     distortionSeek.setProgress(savedDistortion);
     opticsPanel.addView(createSliderRow(distortionSeek, "0%", "100%"),
@@ -198,24 +203,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     root.addView(eyeDivider, dividerParams);
     eyeDivider.setVisibility(View.GONE);
 
-    exitGlasses = new Button(this);
-    exitGlasses.setText("خروج");
-    exitGlasses.setTextColor(0xffffffff);
-    exitGlasses.setTextSize(12);
-    exitGlasses.setAllCaps(false);
-    exitGlasses.setMinWidth(0);
-    exitGlasses.setMinimumWidth(0);
-    exitGlasses.setPadding(dp(14), 0, dp(14), 0);
-    exitGlasses.setBackground(createRoundedBox(0xcc081720, 0x88ffffff, 18));
-    exitGlasses.setTranslationZ(dp(8));
-    exitGlasses.setOnClickListener(v -> setGlassesMode(false));
-    FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(
-      ViewGroup.LayoutParams.WRAP_CONTENT, dp(36), Gravity.TOP | Gravity.LEFT);
-    ep.leftMargin = dp(12);
-    ep.topMargin = dp(10);
-    root.addView(exitGlasses, ep);
-    exitGlasses.setVisibility(View.GONE);
-
     // Keep controls clear of display cutouts / rounded corners in fullscreen landscape.
     root.setOnApplyWindowInsetsListener((v, insets) -> {
       int safeLeft = 0, safeTop = 0, safeRight = 0, safeBottom = 0;
@@ -236,30 +223,93 @@ public class MainActivity extends Activity implements SensorEventListener {
       tp.topMargin = dp(10) + safeTop;
       status.setLayoutParams(tp);
 
-      FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) centerButton.getLayoutParams();
-      cp.bottomMargin = dp(12) + safeBottom;
-      centerButton.setLayoutParams(cp);
-
-      FrameLayout.LayoutParams gp = (FrameLayout.LayoutParams) glassesButton.getLayoutParams();
-      gp.bottomMargin = dp(12) + safeBottom;
-      gp.setMarginEnd(dp(12) + endInset);
-      glassesButton.setLayoutParams(gp);
-
-      FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) opticsPanel.getLayoutParams();
-      pp.setMarginStart(dp(12) + startInset);
-      pp.topMargin = safeTop;
-      pp.bottomMargin = safeBottom;
-      opticsPanel.setLayoutParams(pp);
-
-      FrameLayout.LayoutParams ex = (FrameLayout.LayoutParams) exitGlasses.getLayoutParams();
-      ex.leftMargin = dp(12) + safeLeft;
-      ex.topMargin = dp(10) + safeTop;
-      exitGlasses.setLayoutParams(ex);
+      FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) settingsScroll.getLayoutParams();
+      pp.topMargin = safeTop + dp(8); pp.bottomMargin = safeBottom + dp(112);
+      settingsScroll.setLayoutParams(pp);
+      if (environmentsPanel != null) {
+        FrameLayout.LayoutParams ep = (FrameLayout.LayoutParams) environmentsPanel.getLayoutParams();
+        ep.bottomMargin = safeBottom + dp(132); environmentsPanel.setLayoutParams(ep);
+      }
       return insets;
     });
 
-    setContentView(root);
+
+    settingsPanel = new LinearLayout(this);
+    settingsPanel.setOrientation(LinearLayout.VERTICAL);
+    settingsPanel.setPadding(dp(22), dp(18), dp(22), dp(18));
+    settingsScroll = new ScrollView(this);
+    settingsScroll.setFillViewport(false); settingsScroll.setVerticalScrollBarEnabled(false);
+    settingsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+    settingsScroll.setBackground(createGlassPanel(24)); settingsScroll.setClipToOutline(true);
+    settingsScroll.addView(settingsPanel, new ScrollView.LayoutParams(-1, -2));
+    FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Math.min(dp(390), dm.widthPixels-dp(32)),
+      Math.max(dp(240), Math.min(dp(520), dm.heightPixels-dp(150))), Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+    sp.bottomMargin=dp(112); root.addView(settingsScroll,sp);
+    TextView st=new TextView(this); st.setText("الإعدادات"); st.setTextColor(0xffffffff); st.setTextSize(18);
+    settingsPanel.addView(st,new LinearLayout.LayoutParams(-1,dp(38)));
+    Button controlTool=makeToolButton("","تبديل طريقة التحكم");
+    controlTool.setText(touchControl?"التحكم: لمس الشاشة":"التحكم: الجيروسكوب");
+    controlTool.setOnClickListener(v->{setTouchControl(!touchControl);controlTool.setText(touchControl?"التحكم: لمس الشاشة":"التحكم: الجيروسكوب");});
+    settingsPanel.addView(controlTool,new LinearLayout.LayoutParams(-1,dp(46)));
+    Switch invX=new Switch(this); invX.setText("عكس الأفقي"); invX.setTextColor(-1); invX.setTextSize(14);
+    invX.setThumbTintList(ColorStateList.valueOf(0xffeeeeee)); invX.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
+    invX.setChecked(invertHorizontal); invX.setOnCheckedChangeListener((v,on)->{invertHorizontal=on;prefs.edit().putBoolean("invert_horizontal",on).apply();});
+    settingsPanel.addView(invX,new LinearLayout.LayoutParams(-1,dp(48)));
+    Switch invY=new Switch(this); invY.setText("عكس الرأسي"); invY.setTextColor(-1); invY.setTextSize(14);
+    invY.setThumbTintList(ColorStateList.valueOf(0xffeeeeee)); invY.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
+    invY.setChecked(invertVertical); invY.setOnCheckedChangeListener((v,on)->{invertVertical=on;prefs.edit().putBoolean("invert_vertical",on).apply();});
+    settingsPanel.addView(invY,new LinearLayout.LayoutParams(-1,dp(48)));
+    TextView lens=new TextView(this); lens.setText("العدسات والمسافة"); lens.setTextColor(-1); lens.setTextSize(15);
+    lens.setPadding(0,dp(10),0,dp(6)); settingsPanel.addView(lens,new LinearLayout.LayoutParams(-1,-2));
+    settingsPanel.addView(opticsPanel,new LinearLayout.LayoutParams(-1,-2)); opticsPanel.setVisibility(View.VISIBLE);
+    Button reset=makeToolButton("","إعادة الضبط"); reset.setText("إعادة ضبط الإعدادات");
+    reset.setOnClickListener(v->{prefs.edit().clear().apply();setTouchControl(false);invX.setChecked(true);invY.setChecked(true);
+      ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);renderer.recenter();controlTool.setText("التحكم: الجيروسكوب");});
+    settingsPanel.addView(reset,new LinearLayout.LayoutParams(-1,dp(46)));
+
+    environmentsPanel=new FrameLayout(this); environmentsPanel.setBackground(createGlassPanel(32));
+    environmentsPanel.setPadding(dp(22),dp(14),dp(22),dp(14)); environmentsPanel.setClipToOutline(true);
+    environmentScroll=new HorizontalScrollView(this); environmentScroll.setHorizontalScrollBarEnabled(false);
+    environmentScroll.setVerticalScrollBarEnabled(false); environmentScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    environmentItems=new LinearLayout(this); environmentItems.setOrientation(LinearLayout.HORIZONTAL);
+    environmentItems.setGravity(Gravity.CENTER_VERTICAL); environmentItems.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    environmentScroll.addView(environmentItems,new HorizontalScrollView.LayoutParams(-2,-1));
+    environmentsPanel.addView(environmentScroll,new FrameLayout.LayoutParams(-1,-1));
+    FrameLayout.LayoutParams envp=new FrameLayout.LayoutParams(Math.min(dm.widthPixels-dp(24),dp(760)),dp(150),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+    envp.bottomMargin=dp(132); root.addView(environmentsPanel,envp);
+    addEnvironmentThumbnail("forest_slope","الغابة"); addEnvironmentThumbnail("misty_pines","الضباب");
+    addEnvironmentThumbnail("sabie_tent","المخيم"); addEnvironmentThumbnail("dikhololo_night","ليل");
+    addEnvironmentThumbnail("aarfontein_night","Aarfontein");
+    environmentsPanel.setVisibility(View.GONE); settingsScroll.setVisibility(View.GONE);
+
+    toolRail=new LinearLayout(this); toolRail.setOrientation(LinearLayout.HORIZONTAL); toolRail.setGravity(Gravity.CENTER);
+    toolRail.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); toolRail.setPadding(dp(8),dp(8),dp(8),dp(8));
+    toolRail.setBackground(createGlassPill()); toolRail.setElevation(dp(12)); toolRail.setClipToOutline(true);
+    FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,dp(92),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+    rp.bottomMargin=dp(20); root.addView(toolRail,rp);
+    LinearLayout envBtn=makeToolbarButton(R.drawable.ic_toolbar_environments,"البيئات");
+    LinearLayout setBtn=makeToolbarButton(R.drawable.ic_toolbar_settings,"الإعدادات");
+    LinearLayout recBtn=makeToolbarButton(R.drawable.ic_toolbar_recenter,"توسيط");
+    LinearLayout vrBtn=makeToolbarButton(R.drawable.ic_toolbar_glasses,"النظارة");
+    toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn};
+    for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
+    envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
+    setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
+    recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
+    vrBtn.setOnClickListener(v->setGlassesMode(true)); setToolbarSelection(envBtn);
+    gl.setLongClickable(true); gl.setOnLongClickListener(v->{if(isGlassesMode()){setGlassesMode(false);return true;}return false;});
+    gl.setOnTouchListener((view,event)->{
+      if(!touchControl||isGlassesMode())return false;
+      if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){touchLastX=event.getX();touchLastY=event.getY();return true;}
+      if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-touchLastX,dy=event.getY()-touchLastY;touchLastX=event.getX();touchLastY=event.getY();
+        touchYaw+=(invertHorizontal?dx:-dx)*0.004f;
+        touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+(invertVertical?dy:-dy)*0.004f));
+        renderer.updateTouchRotation(touchYaw,touchPitch);return true;}
+      return event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL;
+    });
+        setContentView(root);
     root.requestApplyInsets();
+    status.postDelayed(() -> status.setVisibility(View.GONE), 3000L);
 
     sensors = (SensorManager)getSystemService(SENSOR_SERVICE);
     // Prefer the game rotation vector: responsive orientation without magnetic-north correction.
@@ -270,7 +320,78 @@ public class MainActivity extends Activity implements SensorEventListener {
     } else {
       status.setText("مُخطَّط VR  •  حرّك رأسك لاستكشاف الغابة 360°");
     }
-    loadBundledPanorama();
+    // Panorama decoding starts after the GL context reports its actual texture limit.
+  }
+
+
+
+  private GradientDrawable createGlassPanel(float radius) {
+    GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xB51C1C1E,0xA61C1C1E,0x991C1C1E});
+    d.setCornerRadius(dp(radius));d.setStroke(dp(1),0x2BFFFFFF);return d;
+  }
+  private LinearLayout makeToolbarButton(int iconRes,String label) {
+    LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.VERTICAL);b.setGravity(Gravity.CENTER);b.setPadding(dp(4),dp(4),dp(4),dp(4));
+    android.widget.ImageView icon=new android.widget.ImageView(this);android.graphics.drawable.Drawable d=getDrawable(iconRes).mutate();d.setTint(-1);icon.setImageDrawable(d);
+    b.addView(icon,new LinearLayout.LayoutParams(dp(28),dp(28)));
+    TextView t=new TextView(this);t.setText(label);t.setTextColor(-1);t.setTextSize(15);t.setGravity(Gravity.CENTER);t.setSingleLine(true);
+    LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=dp(6);b.addView(t,tp);b.setTag(new Object[]{icon,t});
+    b.setBackground(toolbarBg(false));b.setOnTouchListener((v,e)->{if(e.getAction()==0)v.animate().scaleX(.96f).scaleY(.96f).setDuration(75).start();else if(e.getAction()==1||e.getAction()==3)v.animate().scaleX(1).scaleY(1).setDuration(260).setInterpolator(new OvershootInterpolator(1.8f)).start();return false;});return b;
+  }
+  private GradientDrawable toolbarBg(boolean on){GradientDrawable d=new GradientDrawable();d.setColor(on?-1:0x001C1C1E);d.setCornerRadius(dp(38));return d;}
+  private void setToolbarSelection(LinearLayout selected){if(toolbarButtons==null)return;for(LinearLayout b:toolbarButtons){Object[] p=(Object[])b.getTag();boolean on=b==selected;((android.widget.ImageView)p[0]).setColorFilter(on?0xff111111:-1);((TextView)p[1]).setTextColor(on?0xff111111:-1);b.setBackground(toolbarBg(on));}}
+  private void addEnvironmentThumbnail(String name,String label){
+    LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
+    android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+    try(java.io.InputStream in=getAssets().open("thumb_"+name+".jpg")){image.setImageBitmap(BitmapFactory.decodeStream(in));}catch(Exception ex){image.setBackground(createGlassPanel(50));Log.w("MukhattatVR","Missing thumbnail "+name,ex);}
+    image.setOutlineProvider(new ViewOutlineProvider(){@Override public void getOutline(View v,Outline o){o.setOval(0,0,v.getWidth(),v.getHeight());}});image.setClipToOutline(true);
+    item.addView(image,new LinearLayout.LayoutParams(dp(100),dp(100)));
+    if(name.equals(selectedEnvironment)){image.setBackground(createRoundedBox(0x00000000,0xffffffff,50));image.setPadding(dp(3),dp(3),dp(3),dp(3));}
+    TextView caption=new TextView(this);caption.setText(label);caption.setTextColor(-1);caption.setTextSize(13);caption.setGravity(Gravity.CENTER);caption.setSingleLine(true);
+    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(108),dp(24));cp.topMargin=dp(4);item.addView(caption,cp);
+    item.setOnClickListener(v->{selectEnvironment(name);for(int i=0;i<environmentItems.getChildCount();i++){LinearLayout row=(LinearLayout)environmentItems.getChildAt(i);android.widget.ImageView im=(android.widget.ImageView)row.getChildAt(0);String key=(String)row.getTag();if(name.equals(key)){im.setBackground(createRoundedBox(0x00000000,0xffffffff,50));im.setPadding(dp(3),dp(3),dp(3),dp(3));}else{im.setBackgroundColor(0x00000000);im.setPadding(0,0,0,0);}}});
+    item.setTag(name);
+    LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(116),-1);ip.setMargins(dp(14),0,dp(14),0);environmentItems.addView(item,ip);
+  }
+
+  private android.widget.ImageButton makeGlassIconButton(int iconRes, String description) {
+    android.widget.ImageButton button = new android.widget.ImageButton(this);
+    android.graphics.drawable.Drawable icon = getDrawable(iconRes).mutate();
+    icon.setTint(0xffffffff);
+    icon.setBounds(0, 0, dp(24), dp(24));
+    button.setImageDrawable(icon);
+    button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+    button.setPadding(0, 0, 0, 0);
+    button.setBackground(createGlassCircle());
+    button.setContentDescription(description);
+    button.setFocusable(true);
+    button.setElevation(dp(5));
+    button.setOnTouchListener((view, event) -> {
+      if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+        view.animate().scaleX(0.91f).scaleY(0.91f).setDuration(80).start();
+      } else if (event.getAction() == android.view.MotionEvent.ACTION_UP ||
+                 event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+        view.animate().scaleX(1f).scaleY(1f).setDuration(270)
+          .setInterpolator(new OvershootInterpolator(2.2f)).start();
+      }
+      return false;
+    });
+    return button;
+  }
+
+  private GradientDrawable createGlassCircle() {
+    GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+      new int[] { 0xC65A6066, 0xB52B3035, 0xC21D2227 });
+    bg.setShape(GradientDrawable.OVAL);
+    bg.setStroke(dp(1), 0x32ffffff);
+    return bg;
+  }
+
+  private GradientDrawable createGlassPill() {
+    GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+      new int[] { 0xB51C1C1E, 0xA61C1C1E, 0x991C1C1E });
+    bg.setCornerRadius(dp(48));
+    bg.setStroke(dp(1), 0x2Bffffff);
+    return bg;
   }
 
   private GradientDrawable createRoundedBox(int bgColor, int strokeColor, float radiusDp) {
@@ -281,6 +402,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     return bg;
   }
 
+  private void tintSeekBarNeutral(SeekBar seek) {
+    seek.setProgressTintList(ColorStateList.valueOf(0xffdddddd));
+    seek.setThumbTintList(ColorStateList.valueOf(0xffffffff));
+    seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x66ffffff));
+  }
   private LinearLayout createSliderRow(SeekBar seek, String minText, String maxText) {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
@@ -312,65 +438,159 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   // Decode the bundled CC0 panorama off the UI thread; no runtime network access.
-  private void loadBundledPanorama() {
-    status.setText("جارٍ تحميل البيئة الواقعية من ملفات التطبيق...");
+  private boolean isKnownEnvironment(String name) {
+    return "forest_slope".equals(name) || "dikhololo_night".equals(name) || "sabie_tent".equals(name) ||
+      "misty_pines".equals(name) || "aarfontein_night".equals(name);
+  }
+
+  private String environmentTitle(String name) {
+    if ("aarfontein_night".equals(name)) return "ليل Aarfontein";
+    if ("forest_slope".equals(name)) return "Forest Slope";
+    if ("dikhololo_night".equals(name)) return "Dikhololo Night";
+    if ("sabie_tent".equals(name)) return "Sabie Tent";
+    if ("misty_pines".equals(name)) return "Misty Pines";
+    return "بيئة 360°";
+  }
+
+  private String currentEnvironmentTitle() { return environmentTitle(selectedEnvironment); }
+
+  private void onGlContextReady(int maxTextureSize) {
+    if (panoramaLoadStarted) return;
+    panoramaLoadStarted = true;
+    loadBundledPanorama(maxTextureSize);
+  }
+
+  private Bitmap decodePanorama(String name, int maxTextureSize) throws Exception {
+    BitmapFactory.Options bounds = new BitmapFactory.Options();
+    bounds.inJustDecodeBounds = true;
+    try (java.io.InputStream in = getAssets().open(name + ".jpg")) {
+      BitmapFactory.decodeStream(in, null, bounds);
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new Exception("صورة غير صالحة: " + name);
+    int limit = Math.max(2048, maxTextureSize);
+    int sample = 1;
+    while ((bounds.outWidth + sample - 1) / sample > limit || (bounds.outHeight + sample - 1) / sample > limit) sample *= 2;
+    BitmapFactory.Options opts = new BitmapFactory.Options();
+    opts.inPreferredConfig = Bitmap.Config.RGB_565;
+    opts.inScaled = false;
+    opts.inSampleSize = sample;
+    Bitmap decoded;
+    try (java.io.InputStream in = getAssets().open(name + ".jpg")) {
+      decoded = BitmapFactory.decodeStream(in, null, opts);
+    }
+    if (decoded == null) throw new Exception("فشل فك صورة البيئة: " + name);
+    if (decoded.getWidth() > maxTextureSize || decoded.getHeight() > maxTextureSize) {
+      int w = Math.min(maxTextureSize, decoded.getWidth());
+      int h = Math.min(maxTextureSize, decoded.getHeight());
+      Bitmap scaled = Bitmap.createScaledBitmap(decoded, w, h, true);
+      if (scaled != decoded) decoded.recycle();
+      decoded = scaled;
+    }
+    return decoded;
+  }
+
+  private void loadBundledPanorama(int maxTextureSize) {
+    status.setText(environmentTitle(selectedEnvironment) + " • جارٍ التحميل");
+    fpsDisplayUntil = System.currentTimeMillis() + 3000L;
     loading.setVisibility(View.VISIBLE);
+    final String initialName = selectedEnvironment;
     new Thread(() -> {
       Bitmap bitmap = null;
       try {
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inPreferredConfig = Bitmap.Config.RGB_565;
-        opts.inScaled = false;
-        bitmap = BitmapFactory.decodeStream(getAssets().open("forest_slope.jpg"), null, opts);
-        if (bitmap == null || bitmap.getWidth() != 4096 || bitmap.getHeight() != 2048)
-          throw new Exception("صورة البيئة المضمنة غير صالحة أو بأبعاد غير متوقعة");
-        final Bitmap ready = bitmap;
-        renderer.setPanorama(ready);
+        bitmap = decodePanorama(initialName, maxTextureSize);
+        if (!initialName.equals(selectedEnvironment)) { bitmap.recycle(); return; }
+        renderer.setPanorama(bitmap);
+        bitmap = null;
       } catch (Exception e) {
         if (bitmap != null) bitmap.recycle();
-        runOnUiThread(() -> {
-          loading.setVisibility(View.GONE);
-          status.setText("تعذّر تحميل صورة البيئة المضمنة. لا توجد صورة بديلة مرسومة.");
-        });
+        Log.e("MukhattatVR", "Panorama decode failed: " + initialName, e);
+        runOnUiThread(() -> { loading.setVisibility(View.GONE); status.setText("تعذّر تحميل " + environmentTitle(initialName)); });
       }
-    }, "bundled-panorama-decode").start();
+    }, "panorama-decode-" + initialName).start();
+  }
+
+  private void selectEnvironment(String name) {
+    if (!isKnownEnvironment(name) || name.equals(selectedEnvironment)) return;
+    if (!renderer.isTextureLimitReady()) { gl.postDelayed(() -> selectEnvironment(name), 250L); return; }
+    selectedEnvironment = name;
+    prefs.edit().putString("environment", name).apply();
+    status.setText(environmentTitle(name) + " • جارٍ التحميل"); status.setVisibility(View.VISIBLE); status.postDelayed(() -> status.setVisibility(View.GONE), 3000L); loading.setVisibility(View.VISIBLE);
+    fpsDisplayUntil = System.currentTimeMillis() + 3000L;
+    final int maxSize = renderer.getMaxTextureSize();
+    new Thread(() -> {
+      Bitmap bitmap = null;
+      try {
+        bitmap = decodePanorama(name, maxSize);
+        if (!name.equals(selectedEnvironment)) { bitmap.recycle(); return; }
+        renderer.setPanorama(bitmap);
+        bitmap = null;
+      } catch (Exception e) {
+        if (bitmap != null) bitmap.recycle();
+        Log.e("MukhattatVR", "Panorama switch failed: " + name, e);
+        runOnUiThread(() -> { loading.setVisibility(View.GONE); status.setText("تعذّر تحميل " + environmentTitle(name)); });
+      }
+    }, "panorama-" + name).start();
   }
 
   private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
-  private void showExitButtonTemporarily() {
-    exitGlasses.removeCallbacks(hideExitRunnable);
-    exitGlasses.setVisibility(View.VISIBLE);
-    exitGlasses.postDelayed(hideExitRunnable, EXIT_HIDE_DELAY_MS);
-  }
-
   private void setGlassesMode(boolean enabled) {
     renderer.setStereo(enabled);
-    exitGlasses.removeCallbacks(hideExitRunnable);
-    int v = enabled ? View.GONE : View.VISIBLE;
-    status.setVisibility(v);
-    centerButton.setVisibility(v);
-    glassesButton.setVisibility(v);
-    opticsPanel.setVisibility(v);
-    eyeDivider.setVisibility(enabled ? View.VISIBLE : View.GONE);
-    if (enabled) {
-      showExitButtonTemporarily();
-    } else {
-      exitGlasses.setVisibility(View.GONE);
-    }
+    if(status!=null)status.setVisibility(View.GONE);
+    if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
+    if(toolRail!=null)toolRail.setVisibility(enabled?View.GONE:View.VISIBLE);
+    if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
+    if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
+    if(eyeDivider!=null)eyeDivider.setVisibility(View.GONE);
+    if(!enabled&&toolbarButtons!=null)setToolbarSelection(toolbarButtons[0]);
   }
 
   private boolean isGlassesMode() { return renderer != null && renderer.isStereo(); }
 
+  private Button makeToolButton(String glyph, String description) {
+    Button b = new Button(this);
+    int icon = 0;
+    if ("home".equals(glyph)) icon = R.drawable.ic_home;
+    else if ("settings".equals(glyph)) icon = R.drawable.ic_settings;
+    else if ("recenter".equals(glyph)) icon = R.drawable.ic_recenter;
+    else if (description.contains("ليل") || description.contains("مخيم") || description.contains("غابة") || description.contains("Forest")) icon = R.drawable.ic_environments;
+    b.setText(icon != 0 && ("home".equals(glyph) || "settings".equals(glyph) || "recenter".equals(glyph)) ? "" : description);
+    b.setTextColor(0xffe6edf2); b.setTextSize(12);
+    b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setPadding(dp(9),dp(6),dp(9),dp(6));
+    b.setMinHeight(dp(42)); b.setMinimumHeight(dp(42));
+    b.setBackground(createRoundedBox(0xB51C1C1E,0x2BFFFFFF,16));
+    if (icon != 0) {
+      android.graphics.drawable.Drawable d = getDrawable(icon);
+      if ("home".equals(glyph) || "settings".equals(glyph) || "recenter".equals(glyph))
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(null, d, null, null);
+      else b.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null);
+    }
+    b.setContentDescription(description); return b;
+  }
+
+  private void recenterView() {
+    if (touchControl) { touchYaw=0f; touchPitch=0f; renderer.updateTouchRotation(0f,0f); }
+    else renderer.recenter();
+  }
+
+  private void setTouchControl(boolean enabled) {
+    touchControl=enabled; prefs.edit().putBoolean("touch_control",enabled).apply();
+    if(sensors!=null) sensors.unregisterListener(this);
+    if(!enabled && sensors!=null && rotationSensor!=null && gl!=null && gl.isShown()) sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);
+    if(enabled && renderer!=null) renderer.updateTouchRotation(touchYaw,touchPitch);
+  }
+
   @Override public void onBackPressed() {
     if (isGlassesMode()) { setGlassesMode(false); return; }
+    if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) { settingsScroll.setVisibility(View.GONE); setToolbarSelection(null); return; }
+    if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) { environmentsPanel.setVisibility(View.GONE); setToolbarSelection(null); return; }
     super.onBackPressed();
   }
 
   @Override protected void onResume() {
     super.onResume();
     if (gl != null) gl.onResume();
-    if (sensors != null && rotationSensor != null)
+    if (!touchControl && sensors != null && rotationSensor != null)
       sensors.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
   }
 
@@ -381,7 +601,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override public void onSensorChanged(SensorEvent event) {
-    if (rotationSensor == null || event.sensor.getType() != rotationSensor.getType()) return;
+    if (touchControl || rotationSensor == null || event.sensor.getType() != rotationSensor.getType()) return;
     float[] raw = new float[9];
     float[] remapped = new float[9];
     SensorManager.getRotationMatrixFromVector(raw, event.values);
@@ -489,7 +709,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile int barrelStrength = BARREL_DEFAULT_PCT;
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
+    private volatile int maxTextureSize = 4096;
+    private volatile boolean textureLimitReady = false;
     private final MainActivity host;
+    private long fpsWindowStartNs = 0L;
+    private int fpsFrames = 0;
 
     PanoramaRenderer(MainActivity activity) {
       host = activity;
@@ -543,6 +767,16 @@ public class MainActivity extends Activity implements SensorEventListener {
       System.arraycopy(m, 0, current, 0, 16);
       if (!hasRotation) { System.arraycopy(m, 0, center, 0, 16); hasRotation = true; }
     }
+    synchronized void updateTouchRotation(float yaw, float pitch) {
+      float[] m=new float[16]; Matrix.setIdentityM(m,0);
+      Matrix.rotateM(m,0,(float)Math.toDegrees(-yaw),0f,1f,0f);
+      Matrix.rotateM(m,0,(float)Math.toDegrees(pitch),1f,0f,0f);
+      System.arraycopy(m,0,current,0,16);
+      Matrix.setIdentityM(center,0);
+      if(!hasRotation) hasRotation=true;
+    }
+    int getMaxTextureSize() { return Math.max(2048, maxTextureSize); }
+    boolean isTextureLimitReady() { return textureLimitReady; }
     void setStereo(boolean value) { stereo = value; }
     boolean isStereo() { return stereo; }
     void setIpd(int value) { ipdMm = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, value)); }
@@ -559,6 +793,13 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
+      int[] maxSize = new int[1];
+      GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxSize, 0);
+      maxTextureSize = maxSize[0] > 0 ? maxSize[0] : 4096;
+      textureLimitReady = true;
+      final int detectedTextureLimit = maxTextureSize;
+      host.runOnUiThread(() -> host.onGlContextReady(detectedTextureLimit));
+      Log.i(TAG, "GL_MAX_TEXTURE_SIZE=" + maxTextureSize);
       needsTexture = true;
       eyeFbo = 0; eyeColorTex = 0; eyeDepthRb = 0; fboWidth = 0; fboHeight = 0;
       GLES20.glClearColor(0.01f, 0.025f, 0.04f, 1f);
@@ -761,6 +1002,20 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     @Override public void onDrawFrame(GL10 unused) {
+      long fpsNow = System.nanoTime();
+      if (fpsWindowStartNs == 0L) fpsWindowStartNs = fpsNow;
+      fpsFrames++;
+      long fpsElapsed = fpsNow - fpsWindowStartNs;
+      if (fpsElapsed >= 1_000_000_000L) {
+        final int measuredFps = Math.round(fpsFrames * 1_000_000_000f / fpsElapsed);
+        fpsFrames = 0; fpsWindowStartNs = fpsNow;
+        host.runOnUiThread(() -> {
+          if (System.currentTimeMillis() < host.fpsDisplayUntil && !host.isGlassesMode()) {
+            host.fpsLabel.setText("FPS: " + measuredFps);
+            host.fpsLabel.setVisibility(View.VISIBLE);
+          } else host.fpsLabel.setVisibility(View.GONE);
+        });
+      }
       if (needsTexture) {
         synchronized (this) {
           Bitmap image = panoramaBitmap;
@@ -769,7 +1024,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             needsTexture = false;
             host.runOnUiThread(() -> {
               host.loading.setVisibility(View.GONE);
-              host.status.setText("Forest Slope • Poly Haven • CC0\nبيئة 360° محفوظة داخل التطبيق");
+              host.status.setText(host.currentEnvironmentTitle() + " • Poly Haven • CC0"); host.status.setVisibility(View.VISIBLE); host.status.postDelayed(() -> host.status.setVisibility(View.GONE), 3000L);
             });
           }
         }
