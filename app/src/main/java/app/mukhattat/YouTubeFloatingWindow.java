@@ -94,7 +94,7 @@ final class YouTubeFloatingWindow {
     addTool(R.drawable.ic_yw_search, "بحث", this::focusSearch);
     addTool(R.drawable.ic_yw_forward, "التالي", () -> { if (web != null && web.canGoForward()) web.goForward(); });
     ImageButton recenter = iconButton(R.drawable.ic_toolbar_recenter, "توسيط النافذة");
-    toolbar.addView(recenter, new LinearLayout.LayoutParams(dp(38), dp(44)));
+    toolbar.addView(recenter, new LinearLayout.LayoutParams(0, dp(46), 1f));
     recenter.setOnClickListener(v -> recenterInRoom());
 
     handleRow = new LinearLayout(activity);
@@ -199,7 +199,7 @@ final class YouTubeFloatingWindow {
     ImageButton b = new ImageButton(activity);
     b.setImageResource(icon); b.setColorFilter(Color.WHITE);
     b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-    b.setPadding(dp(12), dp(12), dp(12), dp(12));
+    b.setPadding(dp(13), dp(13), dp(13), dp(13));
     b.setBackgroundColor(Color.TRANSPARENT); b.setContentDescription(description);
     b.setFocusable(true); return b;
   }
