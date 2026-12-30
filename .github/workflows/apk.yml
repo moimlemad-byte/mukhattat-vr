@@ -16,6 +16,20 @@ jobs:
           gradle-version: '8.7'
       - name: Extract uploaded project archive
         run: if [ -f mukhattat-vr.zip ]; then unzip -o mukhattat-vr.zip; fi
+      - name: Verify uploaded Aarfontein 8K panorama
+        run: |
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from PIL import Image
+          path = 'app/src/main/assets/aarfontein_night.jpg'
+          with Image.open(path) as im:
+              if im.format != 'JPEG' or im.size != (8192, 4096):
+                  raise SystemExit(f'Aarfontein must be an 8192x4096 JPEG, got {im.format} {im.size}')
+              im.verify()
+          import hashlib, os
+          data = open(path, 'rb').read()
+          print(f'aarfontein_night.jpg: verified 8192x4096 JPEG, {len(data)} bytes, sha256={hashlib.sha256(data).hexdigest()}')
+          PY
       - name: Download and bundle Poly Haven CC0 panorama
         run: |
           mkdir -p app/src/main/assets
