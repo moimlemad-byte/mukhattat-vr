@@ -32,7 +32,7 @@ final class YouTubeFloatingWindow {
   private ResizeArc resizeArc;
   private boolean open, landscapePage;
   private float cameraYaw, cameraPitch, anchorYaw, anchorPitch;
-  private float baseScale = 1f, resizeStartScale, resizeStartDistance;
+  private float baseScale = 1f, resizeStartScale, resizeDownX, resizeDownY;
   private float dragStartX, dragStartY, dragStartAnchorYaw, dragStartAnchorPitch;
   private boolean hasCamera, hasAnchor;
   private int basePageWidth, basePageHeight;
@@ -142,12 +142,11 @@ final class YouTubeFloatingWindow {
     float focal = root.getWidth() * 0.5f / (float)Math.tan(Math.toRadians(37.5));
     float dx = wrapAngle(anchorYaw - cameraYaw);
     float dy = anchorPitch - cameraPitch;
-    float x = (float)Math.tan(dx) * focal;
-    float y = (float)Math.tan(dy) * focal;
+    float x = Math.abs(dx) > 1.35f ? Math.signum(dx) * root.getWidth() * 4f : (float)Math.tan(dx) * focal;
+    float y = Math.abs(dy) > 1.35f ? Math.signum(dy) * root.getHeight() * 4f : (float)Math.tan(dy) * focal;
     stack.setTranslationX(x);
     stack.setTranslationY(y);
-    resizeArc.setTranslationX(x);
-    resizeArc.setTranslationY(y);
+    updateResizeArcPosition();
   }
 
   private void recenterInRoom() {
@@ -169,7 +168,15 @@ final class YouTubeFloatingWindow {
     stack.post(() -> {
       stack.setPivotX(stack.getWidth() / 2f); stack.setPivotY(stack.getHeight() / 2f);
       placeFromRoom();
+      updateResizeArcPosition();
     });
+  }
+
+  private void updateResizeArcPosition() {
+    if (resizeArc == null || stack == null || root.getWidth() == 0) return;
+    float left = (root.getWidth() - stack.getWidth()) * 0.5f + stack.getTranslationX() + stack.getWidth() * baseScale - dp(20);
+    float top = (root.getHeight() - stack.getHeight()) * 0.5f + stack.getTranslationY() + stack.getHeight() * baseScale - dp(20);
+    resizeArc.setX(left); resizeArc.setY(top);
   }
 
   private void addTool(int icon, String description, Runnable action) {
@@ -194,6 +201,7 @@ final class YouTubeFloatingWindow {
     if (stack == null) return;
     stack.setScaleX(baseScale); stack.setScaleY(baseScale);
     stack.setPivotX(stack.getWidth() / 2f); stack.setPivotY(stack.getHeight() / 2f);
+    updateResizeArcPosition();
   }
   private void focusSearch() {
     if (web == null) return;
@@ -223,15 +231,14 @@ final class YouTubeFloatingWindow {
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         resizeStartScale = baseScale;
-        resizeStartDistance = (float)Math.hypot(e.getRawX(), e.getRawY());
+        resizeDownX = e.getRawX(); resizeDownY = e.getRawY();
         return true;
       case MotionEvent.ACTION_MOVE:
-        float dist = (float)Math.hypot(e.getRawX(), e.getRawY());
-        float delta = (e.getRawX() - e.getDownTime() * 0f); // keep the resize gesture independent of layout
-        float verticalDelta = e.getRawY();
-        float radialDelta = (float)Math.hypot(e.getRawX(), e.getRawY()) - resizeStartDistance;
+        float dx = e.getRawX() - resizeDownX;
+        float dy = e.getRawY() - resizeDownY;
+        float radialDelta = (dx + dy) * 0.70710678f;
         baseScale = Math.max(0.60f, Math.min(1.30f, resizeStartScale + radialDelta / Math.max(dp(220), basePageHeight)));
-        applyScale(); return true;
+        applyScale(); updateResizeArcPosition(); return true;
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL: return true;
     }
