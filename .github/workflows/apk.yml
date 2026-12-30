@@ -39,7 +39,6 @@ jobs:
         run: |
           set -euo pipefail
           cd app/src/main/assets
-          cd app/src/main/assets
           curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/9/98/Dikhololo_night_-_Panorama_%28Greg_Zaal_via_Poly_Haven%29.jpg' -o /tmp/dikhololo_night_source.jpg
           curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/archive/2/2e/20241009092026%21Sabie_tent_%E2%80%93_Panorama_%28Greg_Zaal_via_Poly_Haven.jpg' -o /tmp/sabie_tent_source.jpg
           curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/f/ff/Misty_pines_%E2%80%93_Panorama_%28Greg_Zaal_via_Poly_Haven%29.jpg' -o /tmp/misty_pines_source.jpg
