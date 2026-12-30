@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           cd app/src/main/assets
-          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/dikhololo_night_4k.jpg' -o dikhololo_night.jpg
+          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/dikhololo_night_8k.jpg' -o dikhololo_night.jpg
           curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/sabie_tent_8k.jpg' -o sabie_tent.jpg
           curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/misty_pines_8k.jpg' -o misty_pines.jpg
           python -m pip install --quiet Pillow
