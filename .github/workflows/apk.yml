@@ -39,25 +39,38 @@ jobs:
         run: |
           set -euo pipefail
           cd app/src/main/assets
-          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/dikhololo_night_8k.jpg' -o dikhololo_night.jpg
-          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/sabie_tent_8k.jpg' -o sabie_tent.jpg
-          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/misty_pines_8k.jpg' -o misty_pines.jpg
-          python -m pip install --quiet Pillow
+          python -m pip install --quiet Pillow requests
           python - <<'PY'
           from PIL import Image
-          import hashlib, os
-          for name in ('dikhololo_night', 'sabie_tent', 'misty_pines'):
-              path = name + '.jpg'
-              with Image.open(path) as im:
-                  if im.format != 'JPEG' or im.size not in ((4096, 2048), (8192, 4096)):
-                      raise SystemExit(f'Invalid Poly Haven panorama {path}: {im.format} {im.size}')
-                  im.verify()
-                  if im.size == (8192, 4096):
-                      im = Image.open(path).convert('RGB').resize((4096, 2048), Image.Resampling.LANCZOS)
-                      im.save(path, 'JPEG', quality=92, optimize=True)
+          import hashlib, io, os, requests
+          api = requests.Session()
+          api.headers['User-Agent'] = 'MukhattatVR/2.5 (https://github.com/moimlemad-byte/mukhattat-vr; offline panorama build)'
+          for asset in ('dikhololo_night', 'sabie_tent', 'misty_pines'):
+              data = api.get(f'https://api.polyhaven.com/files/{asset}', timeout=60)
+              data.raise_for_status()
+              tree = data.json()
+              hdri = tree.get('hdri', tree)
+              resolution = hdri.get('8k') or hdri.get('4k')
+              if not resolution or 'jpg' not in resolution:
+                  raise SystemExit(f'Poly Haven JPG missing for {asset}')
+              file_info = resolution['jpg']
+              response = api.get(file_info['url'], timeout=180)
+              response.raise_for_status()
+              payload = response.content
+              expected = file_info.get('md5')
+              if expected and hashlib.md5(payload).hexdigest() != expected:
+                  raise SystemExit(f'Poly Haven MD5 mismatch for {asset}')
+              image = Image.open(io.BytesIO(payload))
+              if image.format != 'JPEG' or image.size not in ((4096, 2048), (8192, 4096)):
+                  raise SystemExit(f'Unexpected source image {asset}: {image.format} {image.size}')
+              image = image.convert('RGB')
+              if image.size != (4096, 2048):
+                  image = image.resize((4096, 2048), Image.Resampling.LANCZOS)
+              path = asset + '.jpg'
+              image.save(path, 'JPEG', quality=92, optimize=True)
               with Image.open(path) as check:
                   if check.size != (4096, 2048) or check.format != 'JPEG':
-                      raise SystemExit(f'Invalid final panorama {path}: {check.format} {check.size}')
+                      raise SystemExit(f'Invalid final panorama {path}')
               digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
               print(f'{path}: 4096x2048 JPEG, {os.path.getsize(path)} bytes, sha256={digest}')
           PY
