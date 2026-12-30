@@ -369,7 +369,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     b.setBackground(toolbarBg(false));b.setOnTouchListener((v,e)->{if(e.getAction()==0)v.animate().scaleX(.96f).scaleY(.96f).setDuration(75).start();else if(e.getAction()==1||e.getAction()==3)v.animate().scaleX(1).scaleY(1).setDuration(260).setInterpolator(new OvershootInterpolator(1.8f)).start();return false;});return b;
   }
   private GradientDrawable toolbarBg(boolean on){GradientDrawable d=new GradientDrawable();d.setColor(on?-1:0x001C1C1E);d.setCornerRadius(dp(38));return d;}
-  private void setToolbarSelection(LinearLayout selected){if(toolbarButtons==null)return;for(LinearLayout b:toolbarButtons){Object[] p=(Object[])b.getTag();boolean on=b==selected;((android.widget.ImageView)p[0]).setColorFilter(on?0xff111111:-1);((TextView)p[1]).setTextColor(on?0xff111111:-1);b.setBackground(toolbarBg(on));}}
+  private void setToolbarSelection(LinearLayout selected){if(toolbarButtons==null)return;for(LinearLayout b:toolbarButtons){Object[] p=(Object[])b.getTag();boolean on=b==selected;if(p[0] instanceof android.widget.ImageView)((android.widget.ImageView)p[0]).setColorFilter(on?0xff111111:-1);if(p[1] instanceof TextView)((TextView)p[1]).setTextColor(on?0xff111111:-1);b.setBackground(toolbarBg(on));}}
   private void addEnvironmentThumbnail(String name,String label){
     LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
     android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -639,7 +639,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(76),dp(4));
     lp.gravity=Gravity.CENTER_VERTICAL; lp.weight=1f;
     youtubeHandleRow.addView(dragLine,lp);
-    android.widget.ImageButton close=makeGlassIconButton(R.drawable.ic_home,"إغلاق نافذة يوتيوب");
+    TextView close=new TextView(this); close.setText("×"); close.setTextColor(-1); close.setTextSize(23); close.setGravity(Gravity.CENTER); close.setBackground(createGlassCircle()); close.setContentDescription("إغلاق نافذة يوتيوب");
     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(30),dp(30));
     cp.leftMargin=dp(10); youtubeHandleRow.addView(close,cp);
     close.setOnClickListener(v->closeYoutubeWindow(true));
