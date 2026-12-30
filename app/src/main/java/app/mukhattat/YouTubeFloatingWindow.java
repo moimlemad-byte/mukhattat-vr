@@ -25,7 +25,8 @@ final class YouTubeFloatingWindow {
   private final FrameLayout root;
   private final Runnable onClosed;
   private FrameLayout overlay, page;
-  private LinearLayout stack, toolbar, handleRow;
+  private FrameLayout stack;
+  private LinearLayout toolbar, handleRow;
   private WebView web;
   private View customView;
   private WebChromeClient.CustomViewCallback customViewCallback;
@@ -46,12 +47,12 @@ final class YouTubeFloatingWindow {
   void show() {
     if (open) return;
     open = true;
+    if (hasCamera) { anchorYaw = cameraYaw; anchorPitch = cameraPitch; hasAnchor = true; }
+    else hasAnchor = false;
     overlay = new FrameLayout(activity);
     overlay.setClipChildren(false); overlay.setClipToPadding(false);
     overlay.setBackgroundColor(Color.TRANSPARENT);
-    stack = new LinearLayout(activity);
-    stack.setOrientation(LinearLayout.VERTICAL);
-    stack.setGravity(Gravity.CENTER_HORIZONTAL);
+    stack = new FrameLayout(activity);
     stack.setClipChildren(false); stack.setClipToPadding(false);
     overlay.addView(stack, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
@@ -79,18 +80,16 @@ final class YouTubeFloatingWindow {
       @Override public void onHideCustomView() { exitFullscreen(); }
     });
     page.addView(web, new FrameLayout.LayoutParams(-1, -1));
-    stack.addView(page, new LinearLayout.LayoutParams(dp(200), dp(300)));
+    stack.addView(page, new FrameLayout.LayoutParams(dp(200), dp(300), Gravity.TOP | Gravity.LEFT));
     web.loadUrl("https://m.youtube.com/");
 
     toolbar = new LinearLayout(activity);
     toolbar.setOrientation(LinearLayout.HORIZONTAL); toolbar.setGravity(Gravity.CENTER);
     toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-    toolbar.setBackground(roundRect(0xA91A2027, 28, 0x55FFFFFF, 1));
-    toolbar.setElevation(dp(9));
-    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(200), dp(46));
+    toolbar.setBackgroundColor(Color.TRANSPARENT);
+    toolbar.setElevation(0f);
+    FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(dp(220), dp(46), Gravity.TOP | Gravity.LEFT);
     tp.topMargin = dp(8); stack.addView(toolbar, tp);
-    addTool(R.drawable.ic_yw_plus, "تكبير الصفحة", () -> { if (web != null) web.zoomIn(); });
-    addTool(R.drawable.ic_yw_minus, "تصغير الصفحة", () -> { if (web != null) web.zoomOut(); });
     addTool(R.drawable.ic_yw_rotate, "تبديل طولي وعرضي", this::toggleOrientation);
     addTool(R.drawable.ic_yw_search, "بحث", this::focusSearch);
     addTool(R.drawable.ic_yw_forward, "التالي", () -> { if (web != null && web.canGoForward()) web.goForward(); });
@@ -101,8 +100,8 @@ final class YouTubeFloatingWindow {
     handleRow = new LinearLayout(activity);
     handleRow.setGravity(Gravity.CENTER); handleRow.setOrientation(LinearLayout.HORIZONTAL);
     handleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, dp(32));
-    hp.topMargin = dp(5); stack.addView(handleRow, hp);
+    FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, dp(32), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    stack.addView(handleRow, hp);
     ImageButton close = iconButton(R.drawable.ic_yw_close, "إغلاق يوتيوب");
     close.setBackground(roundRect(0xFF343A40, 50, 0x00FFFFFF, 0));
     close.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -115,9 +114,8 @@ final class YouTubeFloatingWindow {
     handleRow.setOnTouchListener(this::dragWindow);
 
     resizeArc = new ResizeArc();
-    FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.LEFT);
-    rp.rightMargin = -dp(4); rp.bottomMargin = dp(48);
-    overlay.addView(resizeArc, rp);
+    FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(32), dp(32));
+    stack.addView(resizeArc, rp);
     resizeArc.setOnTouchListener(this::resizeWindow);
 
     root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
@@ -133,7 +131,7 @@ final class YouTubeFloatingWindow {
   }
 
   void updateCameraOrientation(float yaw, float pitch) {
-    cameraYaw = yaw; cameraPitch = pitch; hasCamera = true;
+    cameraYaw = yaw; cameraPitch = -pitch; hasCamera = true;
     if (!hasAnchor) { anchorYaw = yaw; anchorPitch = pitch; hasAnchor = true; }
     if (overlay == null || stack == null || !open || cameraUpdatePosted) return;
     cameraUpdatePosted = true;
@@ -159,15 +157,24 @@ final class YouTubeFloatingWindow {
 
   private void updateBaseDimensions() {
     if (root.getWidth() <= 0 || root.getHeight() <= 0) return;
-    float h = root.getHeight() * (landscapePage ? 0.68f : 0.72f);
+    float h = root.getHeight() * 0.68f;
     float w = landscapePage ? h * (16f / 9f) : h * 0.65f;
     basePageHeight = Math.max(dp(120), Math.round(h));
     basePageWidth = Math.max(dp(100), Math.round(w));
-    page.getLayoutParams().width = basePageWidth;
-    page.getLayoutParams().height = basePageHeight;
-    page.requestLayout();
-    toolbar.getLayoutParams().width = basePageWidth;
-    toolbar.requestLayout();
+    int contentWidth = Math.max(dp(220), basePageWidth);
+    int compositeWidth = contentWidth + dp(36);
+    FrameLayout.LayoutParams pageLp = (FrameLayout.LayoutParams) page.getLayoutParams();
+    pageLp.leftMargin = (compositeWidth - dp(36) - basePageWidth) / 2;
+    pageLp.width = basePageWidth; pageLp.height = basePageHeight;
+    page.setLayoutParams(pageLp);
+    FrameLayout.LayoutParams toolbarLp = (FrameLayout.LayoutParams) toolbar.getLayoutParams();
+    toolbarLp.width = contentWidth; toolbarLp.leftMargin = dp(18);
+    toolbarLp.topMargin = basePageHeight + dp(8); toolbar.setLayoutParams(toolbarLp);
+    FrameLayout.LayoutParams stackLp = (FrameLayout.LayoutParams) stack.getLayoutParams();
+    stackLp.width = compositeWidth; stackLp.height = basePageHeight + dp(94);
+    stack.setLayoutParams(stackLp);
+    FrameLayout.LayoutParams handleLp = (FrameLayout.LayoutParams) handleRow.getLayoutParams();
+    handleLp.topMargin = basePageHeight + dp(54); handleRow.setLayoutParams(handleLp);
     stack.post(() -> {
       stack.setPivotX(stack.getWidth() / 2f); stack.setPivotY(stack.getHeight() / 2f);
       placeFromRoom();
@@ -177,21 +184,22 @@ final class YouTubeFloatingWindow {
 
   private void updateResizeArcPosition() {
     if (resizeArc == null || stack == null || root.getWidth() == 0) return;
-    float left = (root.getWidth() - stack.getWidth()) * 0.5f + stack.getTranslationX() + stack.getWidth() * (1f + baseScale) * 0.5f - dp(20);
-    float top = (root.getHeight() - stack.getHeight()) * 0.5f + stack.getTranslationY() + stack.getHeight() * (1f + baseScale) * 0.5f - dp(20);
+    float pageLeft = (stack.getWidth() - dp(36) - page.getWidth()) * 0.5f;
+    float left = pageLeft + page.getWidth() + dp(4);
+    float top = page.getHeight() - dp(32);
     resizeArc.setX(left); resizeArc.setY(top);
   }
 
   private void addTool(int icon, String description, Runnable action) {
     ImageButton b = iconButton(icon, description);
-    toolbar.addView(b, new LinearLayout.LayoutParams(0, dp(44), 1f));
+    toolbar.addView(b, new LinearLayout.LayoutParams(0, dp(46), 1f));
     b.setOnClickListener(v -> action.run());
   }
   private ImageButton iconButton(int icon, String description) {
     ImageButton b = new ImageButton(activity);
     b.setImageResource(icon); b.setColorFilter(Color.WHITE);
     b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-    b.setPadding(dp(9), dp(9), dp(9), dp(9));
+    b.setPadding(dp(12), dp(12), dp(12), dp(12));
     b.setBackgroundColor(Color.TRANSPARENT); b.setContentDescription(description);
     b.setFocusable(true); return b;
   }
@@ -221,7 +229,7 @@ final class YouTubeFloatingWindow {
         dragStartAnchorYaw = anchorYaw; dragStartAnchorPitch = anchorPitch; return true;
       case MotionEvent.ACTION_MOVE:
         anchorYaw = dragStartAnchorYaw + (e.getRawX() - dragStartX) / focal;
-        anchorPitch = dragStartAnchorPitch - (e.getRawY() - dragStartY) / focal;
+        anchorPitch = dragStartAnchorPitch + (e.getRawY() - dragStartY) / focal;
         placeFromRoom(); return true;
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL: return true;
