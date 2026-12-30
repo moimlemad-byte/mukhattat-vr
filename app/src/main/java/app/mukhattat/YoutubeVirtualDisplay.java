@@ -83,7 +83,10 @@ public final class YoutubeVirtualDisplay implements AutoCloseable {
             view.requestFocus();
             Log.d("MukhattatVR", "YouTube touch DOWN " + safeX + "," + safeY);
         }
+        long dispatchStart = System.nanoTime();
         view.dispatchTouchEvent(event);
+        long dispatchMs = (System.nanoTime() - dispatchStart) / 1_000_000L;
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) Log.v("MukhattatVR", "YouTube touch " + action + " dispatch=" + dispatchMs + "ms");
         event.recycle();
     }
 
