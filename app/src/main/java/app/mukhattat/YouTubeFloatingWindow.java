@@ -35,6 +35,7 @@ final class YouTubeFloatingWindow {
   private float baseScale = 1f, resizeStartScale, resizeDownX, resizeDownY;
   private float dragStartX, dragStartY, dragStartAnchorYaw, dragStartAnchorPitch;
   private boolean hasCamera, hasAnchor;
+  private boolean cameraUpdatePosted;
   private int basePageWidth, basePageHeight;
 
   YouTubeFloatingWindow(Activity activity, FrameLayout root, Runnable onClosed) {
@@ -72,6 +73,7 @@ final class YouTubeFloatingWindow {
         if (!open) { callback.onCustomViewHidden(); return; }
         customView = view; customViewCallback = callback;
         stack.setVisibility(View.GONE);
+        if (resizeArc != null) resizeArc.setVisibility(View.GONE);
         overlay.addView(view, new FrameLayout.LayoutParams(-1, -1));
       }
       @Override public void onHideCustomView() { exitFullscreen(); }
@@ -113,7 +115,7 @@ final class YouTubeFloatingWindow {
     handleRow.setOnTouchListener(this::dragWindow);
 
     resizeArc = new ResizeArc();
-    FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM | Gravity.RIGHT);
+    FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.LEFT);
     rp.rightMargin = -dp(4); rp.bottomMargin = dp(48);
     overlay.addView(resizeArc, rp);
     resizeArc.setOnTouchListener(this::resizeWindow);
@@ -133,8 +135,9 @@ final class YouTubeFloatingWindow {
   void updateCameraOrientation(float yaw, float pitch) {
     cameraYaw = yaw; cameraPitch = pitch; hasCamera = true;
     if (!hasAnchor) { anchorYaw = yaw; anchorPitch = pitch; hasAnchor = true; }
-    if (overlay == null || stack == null || !open) return;
-    overlay.post(this::placeFromRoom);
+    if (overlay == null || stack == null || !open || cameraUpdatePosted) return;
+    cameraUpdatePosted = true;
+    overlay.post(() -> { cameraUpdatePosted = false; placeFromRoom(); });
   }
 
   private void placeFromRoom() {
@@ -249,6 +252,7 @@ final class YouTubeFloatingWindow {
     if (customView != null && overlay != null) {
       overlay.removeView(customView); customView = null;
       stack.setVisibility(View.VISIBLE);
+      if (resizeArc != null) resizeArc.setVisibility(View.VISIBLE);
       if (customViewCallback != null) customViewCallback.onCustomViewHidden();
       customViewCallback = null;
     }
