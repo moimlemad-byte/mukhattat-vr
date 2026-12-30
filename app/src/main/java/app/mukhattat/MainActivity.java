@@ -85,7 +85,8 @@ public class MainActivity extends Activity implements SensorEventListener {
   private String selectedEnvironment = "forest_slope";
   private boolean touchControl = false;
   private float touchLastX, touchLastY, touchYaw, touchPitch;
-  private boolean hudTouching=false;
+  private boolean hudTouching=false, youtubeBarTouching=false, youtubeBarDragging=false;
+  private float youtubeBarDownX=0f,youtubeBarDownY=0f;
   private View eyeDivider;
   private SharedPreferences prefs;
   private YoutubeVirtualDisplay youtubeDisplay;
@@ -346,6 +347,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         if(hudTouching && action==android.view.MotionEvent.ACTION_MOVE)return true;
       }
       if(youtubeRequested) {
+        if(isGlassesMode() && renderer.isHudVisible() && (action==android.view.MotionEvent.ACTION_DOWN||action==android.view.MotionEvent.ACTION_UP)){if(action==android.view.MotionEvent.ACTION_UP)renderer.activateGazeHud();return true;}
+        float[] barHit=renderer.mapYoutubeBarTouch(event.getX(),event.getY(),view.getWidth(),view.getHeight());
+        if(action==android.view.MotionEvent.ACTION_DOWN && barHit!=null){youtubeBarTouching=true;youtubeBarDownX=barHit[0];youtubeBarDownY=barHit[1];youtubeBarDragging=barHit[0]>850;return true;}
+        if(youtubeBarTouching && action==android.view.MotionEvent.ACTION_MOVE){if(youtubeBarDragging){renderer.moveYoutubeScreen(event.getX()-touchLastX,event.getY()-touchLastY);touchLastX=event.getX();touchLastY=event.getY();}return true;}
+        if(youtubeBarTouching && (action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)){if(action==android.view.MotionEvent.ACTION_UP && barHit!=null && !youtubeBarDragging)renderer.activateYoutubeBar(barHit[0],barHit[1]);youtubeBarTouching=false;youtubeBarDragging=false;return true;}
         if(!renderer.isHudVisible() && action==android.view.MotionEvent.ACTION_DOWN && event.getY()>view.getHeight()*0.78f){renderer.setHudVisible(true);return true;}
         if(isGlassesMode()) {
           if(renderer!=null && renderer.isHudVisible() && (action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_UP)){if(action==android.view.MotionEvent.ACTION_UP)renderer.activateGazeHud();return true;}
@@ -851,7 +857,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       "precision mediump float;" +
       "varying vec2 vTex;" +
       "uniform samplerExternalOES uVideo;" +
-      "void main(){ gl_FragColor = texture2D(uVideo,vTex); }";
+      "void main(){ vec2 q=abs(vTex-vec2(0.5))-vec2(0.47,0.44); float d=length(max(q,0.0))-0.03; if(d>0.0) discard; gl_FragColor = texture2D(uVideo,vTex); }";
     private static final String DIST_VERT =
       "attribute vec2 aQuadPos;" +
       "attribute vec2 aQuadUv;" +
@@ -894,9 +900,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     private SurfaceTexture youtubeSurfaceTexture;
     private volatile boolean youtubeFrameAvailable = false;
     private volatile boolean youtubeVisible = false;
+    private float youtubeScreenScale=1f;
     private final float[] youtubeModel = new float[16], youtubeTexMatrix = new float[16];
     private final float[] youtubeTemp = new float[16], youtubeVp = new float[16], youtubeInverseVp = new float[16];
-    private int hudTextureId=0;
+    private int hudTextureId=0, youtubeBarTextureId=0;
+    private final float[] youtubeBarModel=new float[16];
     private Bitmap hudBitmap;
     private volatile boolean hudDirty=true, hudVisible=true;
     private int hudMode=0;
@@ -1010,8 +1018,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         if(!Matrix.invertM(invView,0,view,0))Matrix.setIdentityM(invView,0);
         float[] local=new float[16];Matrix.setIdentityM(local,0);
         Matrix.translateM(local,0,0f,0f,-3.0f);
-        Matrix.scaleM(local,0,1.75f,0.984375f,1f);
+        Matrix.scaleM(local,0,1.75f*youtubeScreenScale,0.984375f*youtubeScreenScale,1f);
         Matrix.multiplyMM(youtubeModel,0,invView,0,local,0);
+        float[] barLocal=new float[16];Matrix.setIdentityM(barLocal,0);Matrix.translateM(barLocal,0,0f,-1.18f*youtubeScreenScale,-3.0f);Matrix.scaleM(barLocal,0,1.75f*youtubeScreenScale,0.19f,1f);Matrix.multiplyMM(youtubeBarModel,0,invView,0,barLocal,0);
         youtubeVisible=true;
       }
     }
@@ -1113,6 +1122,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
       // The real bundled panorama is uploaded asynchronously when decoding completes.
+      int[] barIds=new int[1];GLES20.glGenTextures(1,barIds,0);youtubeBarTextureId=barIds[0];GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,youtubeBarTextureId);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+      Bitmap barBitmap=Bitmap.createBitmap(1024,256,Bitmap.Config.ARGB_8888);Canvas bc=new Canvas(barBitmap);Paint bp=new Paint(Paint.ANTI_ALIAS_FLAG);bp.setColor(0xEE101923);bc.drawRoundRect(4,8,1020,248,48,48,bp);bp.setColor(0xFF35C8E8);bp.setTextAlign(Paint.Align.CENTER);bp.setTextSize(42);String[] bt={"رجوع","بحث","+","−","إغلاق","↔"};for(int i=0;i<6;i++)bc.drawText(bt[i],85+i*170,154,bp);android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,barBitmap,0);barBitmap.recycle();
       int[] hudIds=new int[1];GLES20.glGenTextures(1,hudIds,0);hudTextureId=hudIds[0];GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);hudDirty=true;
@@ -1252,6 +1263,12 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glViewport(0, 0, w, h);
     }
 
+    private void drawYoutubeBar(int eyeW){if(!youtubeVisible||youtubeBarTextureId==0)return;getView(view);float[] tmp=new float[16];Matrix.multiplyMM(tmp,0,view,0,youtubeBarModel,0);Matrix.multiplyMM(mvp,0,eyeProj,0,tmp,0);GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUseProgram(sceneProgram);youtubeVertices.position(0);youtubeUvs.position(0);GLES20.glEnableVertexAttribArray(scenePosLoc);GLES20.glVertexAttribPointer(scenePosLoc,3,GLES20.GL_FLOAT,false,0,youtubeVertices);GLES20.glEnableVertexAttribArray(sceneUvLoc);GLES20.glVertexAttribPointer(sceneUvLoc,2,GLES20.GL_FLOAT,false,0,youtubeUvs);GLES20.glUniformMatrix4fv(sceneMvpLoc,1,false,mvp,0);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,youtubeBarTextureId);GLES20.glUniform1i(sceneTexLoc,0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);GLES20.glDisableVertexAttribArray(scenePosLoc);GLES20.glDisableVertexAttribArray(sceneUvLoc);GLES20.glEnable(GLES20.GL_DEPTH_TEST);}
+    float[] mapYoutubeBarTouch(float x,float y,int w,int h){if(!youtubeVisible)return null;return mapPlaneTouch(x,y,w,h,youtubeBarModel,1.75f*youtubeScreenScale,.19f);}
+    void activateYoutubeBar(float x,float y){int index=Math.min(5,Math.max(0,(int)(x/170.7f)));if(index==0)host.runOnUiThread(()->host.onBackPressed());else if(index==1)host.runOnUiThread(()->host.showYoutubeSearchInput());else if(index==2)zoomYoutube(1.12f);else if(index==3)zoomYoutube(.89f);else if(index==4)host.runOnUiThread(()->host.closeYoutube());else if(index==5)youtubeBarDragging=true;}
+    void zoomYoutube(float factor){youtubeScreenScale=Math.max(.65f,Math.min(1.6f,youtubeScreenScale*factor));float[] v=new float[16],iv=new float[16],local=new float[16],bar=new float[16];getView(v);Matrix.invertM(iv,0,v,0);Matrix.setIdentityM(local,0);Matrix.translateM(local,0,0,0,-3f);Matrix.scaleM(local,0,1.75f*youtubeScreenScale,.984375f*youtubeScreenScale,1);Matrix.multiplyMM(youtubeModel,0,iv,0,local,0);Matrix.setIdentityM(bar,0);Matrix.translateM(bar,0,0,-1.18f*youtubeScreenScale,-3f);Matrix.scaleM(bar,0,1.75f*youtubeScreenScale,.19f,1);Matrix.multiplyMM(youtubeBarModel,0,iv,0,bar,0);}
+    void moveYoutubeScreen(float dx,float dy){float sx=dx/Math.max(1,width)*3.5f,sy=-dy/Math.max(1,height)*2f;youtubeModel[12]+=sx;youtubeModel[13]+=sy;youtubeBarModel[12]+=sx;youtubeBarModel[13]+=sy;}
+
     private void drawHud(int eyeW) {
       if(!hudVisible||hudTextureId==0||sceneProgram==0)return;getView(view);
       float[] invView=new float[16],local=new float[16],tmp=new float[16];Matrix.invertM(invView,0,view,0);
@@ -1326,6 +1343,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glDisableVertexAttribArray(scenePosLoc);
       GLES20.glDisableVertexAttribArray(sceneUvLoc);
       drawYoutubeScreen(eyeW);
+      drawYoutubeBar(eyeW);
       drawHud(eyeW);
     }
 
