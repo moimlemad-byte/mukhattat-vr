@@ -35,6 +35,27 @@ jobs:
           print('Bundled panorama:', check.size, 'bytes:', __import__('os').path.getsize('app/src/main/assets/forest_slope.jpg'))
           PY
           printf '%s\n' 'Forest Slope panorama by Andreas Mischok, sourced from Poly Haven.' 'License: CC0 1.0 Universal.' 'Source: https://polyhaven.com/a/forest_slope' > app/src/main/assets/forest_slope_license.txt
+      - name: Download additional Poly Haven CC0 panoramas
+        run: |
+          set -euo pipefail
+          cd app/src/main/assets
+          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/dikhololo_night_4k.jpg' -o dikhololo_night.jpg
+          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/sabie_tent_4k.jpg' -o sabie_tent.jpg
+          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/misty_pines_4k.jpg' -o misty_pines.jpg
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from PIL import Image
+          import hashlib, os
+          for name in ('dikhololo_night', 'sabie_tent', 'misty_pines'):
+              path = name + '.jpg'
+              with Image.open(path) as im:
+                  if im.format != 'JPEG' or im.size != (4096, 2048):
+                      raise SystemExit(f'Invalid Poly Haven panorama {path}: {im.format} {im.size}')
+                  im.verify()
+              digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+              print(f'{path}: 4096x2048 JPEG, {os.path.getsize(path)} bytes, sha256={digest}')
+          PY
+          printf '%s\\n' 'dikhololo_night: Poly Haven, CC0 1.0, https://polyhaven.com/a/dikhololo_night' 'sabie_tent: Poly Haven, CC0 1.0, https://polyhaven.com/a/sabie_tent' 'misty_pines: Poly Haven, CC0 1.0, https://polyhaven.com/a/misty_pines' > polyhaven_environments_license.txt
       - name: Verify app version
         run: grep -R --include='*.gradle' --include='*.gradle.kts' --include='AndroidManifest.xml' 'versionName' app
       - name: Build debug APK
