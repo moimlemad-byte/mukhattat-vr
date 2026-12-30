@@ -30,6 +30,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.LinearLayout;
 import android.content.SharedPreferences;
@@ -62,6 +63,8 @@ public class MainActivity extends Activity implements SensorEventListener {
   private SeekBar ipdSeek, distortionSeek;
   private TextView ipdLabel, distortionLabel;
   private LinearLayout opticsPanel, settingsPanel, toolRail;
+  private ScrollView settingsScroll;
+  private volatile boolean panoramaLoadStarted = false;
   private TextView fpsLabel;
   private volatile long fpsDisplayUntil;
   private String selectedEnvironment = "forest_slope";
@@ -79,6 +82,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     prefs = getSharedPreferences("vr_settings", MODE_PRIVATE);
     touchControl = prefs.getBoolean("touch_control", false);
     selectedEnvironment = prefs.getString("environment", "forest_slope");
+    if (!isKnownEnvironment(selectedEnvironment)) selectedEnvironment = "forest_slope";
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(
       View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
@@ -122,6 +126,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     Button center = new Button(this);
     center.setText("إعادة توسيط النظر");
     center.setTextSize(13);
+    center.setTextColor(0xffeaf5fa);
+    center.setBackground(createRoundedBox(0xff263746, 0xff8198a8, 14));
+    center.setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_recenter), null, null, null);
     center.setAllCaps(false);
     centerButton = center;
     center.setOnClickListener(v -> renderer.recenter());
@@ -132,6 +139,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     glassesButton = new Button(this);
     glassesButton.setText("وضع النظارة");
     glassesButton.setTextSize(13);
+    glassesButton.setTextColor(0xffeaf5fa);
+    glassesButton.setBackground(createRoundedBox(0xff263746, 0xff8198a8, 14));
+    glassesButton.setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_glasses), null, null, null);
     glassesButton.setAllCaps(false);
     FrameLayout.LayoutParams gbp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
     gbp.setMargins(dp(8), dp(8), dp(12), dp(12));
@@ -283,14 +293,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     FrameLayout.LayoutParams railParams = new FrameLayout.LayoutParams(dp(62), -2, Gravity.START | Gravity.CENTER_VERTICAL);
     railParams.setMarginStart(dp(10));
     root.addView(rail, railParams);
-    Button homeTool = makeToolButton("⌂", "الرئيسية");
-    Button settingsTool = makeToolButton("⚙", "الإعدادات");
-    Button recenterTool = makeToolButton("◎", "إعادة التوسيط");
+    Button homeTool = makeToolButton("home", "الرئيسية");
+    Button settingsTool = makeToolButton("settings", "الإعدادات");
+    Button recenterTool = makeToolButton("recenter", "إعادة التوسيط");
     rail.addView(homeTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
     rail.addView(settingsTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
     rail.addView(recenterTool, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    homeTool.setOnClickListener(v -> settingsPanel.setVisibility(View.GONE));
-    settingsTool.setOnClickListener(v -> { opticsPanel.setVisibility(View.GONE); settingsPanel.setVisibility(settingsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); });
+    homeTool.setOnClickListener(v -> settingsScroll.setVisibility(View.GONE));
+    settingsTool.setOnClickListener(v -> { opticsPanel.setVisibility(View.GONE); settingsScroll.setVisibility(settingsScroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); });
     recenterTool.setOnClickListener(v -> recenterView());
     settingsPanel = new LinearLayout(this);
     settingsPanel.setOrientation(LinearLayout.VERTICAL);
@@ -299,9 +309,18 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsPanel.setElevation(dp(8));
     FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(330), -2, Gravity.CENTER);
     sp.setMarginStart(dp(78)); sp.setMarginEnd(dp(12));
-    root.addView(settingsPanel, sp);
+    settingsScroll = new ScrollView(this);
+    settingsScroll.setFillViewport(false);
+    settingsScroll.setVerticalScrollBarEnabled(true);
+    settingsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+    settingsScroll.setClipToPadding(false);
+    settingsScroll.setBackground(createRoundedBox(0xf20a2038, 0xff35c8ef, 16));
+    settingsScroll.addView(settingsPanel, new ScrollView.LayoutParams(-1, -2));
+    sp.height = Math.max(dp(220), Math.min(dp(520), dm.heightPixels - dp(36)));
+    root.addView(settingsScroll, sp);
     TextView st = new TextView(this);
-    st.setText("⚙  إعدادات المنظومة"); st.setTextColor(0xff65dcff); st.setTextSize(18);
+    st.setText("إعدادات المنظومة"); st.setTextColor(0xff65dcff); st.setTextSize(18);
+    st.setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_settings), null, null, null);
     settingsPanel.addView(st, new LinearLayout.LayoutParams(-1, -2));
     Button controlTool = makeToolButton("", "تبديل طريقة التحكم");
     controlTool.setText(touchControl ? "التحكم: لمس الشاشة" : "التحكم: الجيروسكوب");
@@ -309,7 +328,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsPanel.addView(controlTool, new LinearLayout.LayoutParams(-1, dp(46)));
     Button opticsTool = makeToolButton("", "إعدادات العدسات");
     opticsTool.setText("إعدادات العدسات والمسافة بين العينين");
-    opticsTool.setOnClickListener(v -> { settingsPanel.setVisibility(View.GONE); FrameLayout.LayoutParams op=(FrameLayout.LayoutParams)opticsPanel.getLayoutParams(); op.gravity=Gravity.CENTER_VERTICAL | Gravity.END; op.setMarginEnd(dp(14)); opticsPanel.setLayoutParams(op); opticsPanel.setVisibility(opticsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); });
+    opticsTool.setOnClickListener(v -> { settingsScroll.setVisibility(View.GONE); FrameLayout.LayoutParams op=(FrameLayout.LayoutParams)opticsPanel.getLayoutParams(); op.gravity=Gravity.CENTER_VERTICAL | Gravity.END; op.setMarginEnd(dp(14)); opticsPanel.setLayoutParams(op); opticsPanel.setVisibility(opticsPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); });
     settingsPanel.addView(opticsTool, new LinearLayout.LayoutParams(-1, dp(46)));
     Button stereoTool = makeToolButton("", "وضع النظارة");
     stereoTool.setText("تفعيل / إيقاف وضع النظارة");
@@ -330,7 +349,13 @@ public class MainActivity extends Activity implements SensorEventListener {
     Button forestEnv = makeToolButton("", "غابة خضراء بضباب"); forestEnv.setText("غابة ضبابية • Misty Pines");
     forestEnv.setOnClickListener(v -> selectEnvironment("misty_pines"));
     settingsPanel.addView(forestEnv, new LinearLayout.LayoutParams(-1, dp(42)));
-    settingsPanel.setVisibility(View.GONE);
+    Button originalEnv = makeToolButton("", "Forest Slope"); originalEnv.setText("Forest Slope • الغابة الأصلية");
+    originalEnv.setOnClickListener(v -> selectEnvironment("forest_slope"));
+    settingsPanel.addView(originalEnv, new LinearLayout.LayoutParams(-1, dp(42)));
+    Button aarfonteinEnv = makeToolButton("", "ليل Aarfontein"); aarfonteinEnv.setText("ليل Aarfontein • 8K");
+    aarfonteinEnv.setOnClickListener(v -> selectEnvironment("aarfontein_night"));
+    settingsPanel.addView(aarfonteinEnv, new LinearLayout.LayoutParams(-1, dp(42)));
+    settingsScroll.setVisibility(View.GONE);
     opticsPanel.setVisibility(View.GONE);
     gl.setOnTouchListener((view, event) -> {
       if (!touchControl || isGlassesMode()) return false;
@@ -354,7 +379,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     } else {
       status.setText("مُخطَّط VR  •  حرّك رأسك لاستكشاف الغابة 360°");
     }
-    loadBundledPanorama();
+    // Panorama decoding starts after the GL context reports its actual texture limit.
   }
 
   private GradientDrawable createRoundedBox(int bgColor, int strokeColor, float radiusDp) {
@@ -396,49 +421,91 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   // Decode the bundled CC0 panorama off the UI thread; no runtime network access.
-  private void loadBundledPanorama() {
-    status.setText("جارٍ تحميل البيئة الواقعية من ملفات التطبيق...");
+  private boolean isKnownEnvironment(String name) {
+    return "forest_slope".equals(name) || "dikhololo_night".equals(name) || "sabie_tent".equals(name) ||
+      "misty_pines".equals(name) || "aarfontein_night".equals(name);
+  }
+
+  private String environmentTitle(String name) {
+    if ("aarfontein_night".equals(name)) return "ليل Aarfontein";
+    if ("forest_slope".equals(name)) return "Forest Slope";
+    if ("dikhololo_night".equals(name)) return "Dikhololo Night";
+    if ("sabie_tent".equals(name)) return "Sabie Tent";
+    if ("misty_pines".equals(name)) return "Misty Pines";
+    return "بيئة 360°";
+  }
+
+  private void onGlContextReady(int maxTextureSize) {
+    if (panoramaLoadStarted) return;
+    panoramaLoadStarted = true;
+    loadBundledPanorama(maxTextureSize);
+  }
+
+  private Bitmap decodePanorama(String name, int maxTextureSize) throws Exception {
+    BitmapFactory.Options bounds = new BitmapFactory.Options();
+    bounds.inJustDecodeBounds = true;
+    try (java.io.InputStream in = getAssets().open(name + ".jpg")) {
+      BitmapFactory.decodeStream(in, null, bounds);
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new Exception("صورة غير صالحة: " + name);
+    int limit = Math.max(2048, maxTextureSize);
+    int sample = 1;
+    while ((bounds.outWidth + sample - 1) / sample > limit || (bounds.outHeight + sample - 1) / sample > limit) sample *= 2;
+    BitmapFactory.Options opts = new BitmapFactory.Options();
+    opts.inPreferredConfig = Bitmap.Config.RGB_565;
+    opts.inScaled = false;
+    opts.inSampleSize = sample;
+    Bitmap decoded;
+    try (java.io.InputStream in = getAssets().open(name + ".jpg")) {
+      decoded = BitmapFactory.decodeStream(in, null, opts);
+    }
+    if (decoded == null) throw new Exception("فشل فك صورة البيئة: " + name);
+    if (decoded.getWidth() > maxTextureSize || decoded.getHeight() > maxTextureSize) {
+      int w = Math.min(maxTextureSize, decoded.getWidth());
+      int h = Math.min(maxTextureSize, decoded.getHeight());
+      Bitmap scaled = Bitmap.createScaledBitmap(decoded, w, h, true);
+      if (scaled != decoded) decoded.recycle();
+      decoded = scaled;
+    }
+    return decoded;
+  }
+
+  private void loadBundledPanorama(int maxTextureSize) {
+    status.setText(environmentTitle(selectedEnvironment) + " • جارٍ التحميل");
     fpsDisplayUntil = System.currentTimeMillis() + 8000L;
     loading.setVisibility(View.VISIBLE);
+    final String initialName = selectedEnvironment;
     new Thread(() -> {
       Bitmap bitmap = null;
       try {
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inPreferredConfig = Bitmap.Config.RGB_565;
-        opts.inScaled = false;
-        bitmap = BitmapFactory.decodeStream(getAssets().open(selectedEnvironment + ".jpg"), null, opts);
-        if (bitmap == null || bitmap.getWidth() != 4096 || bitmap.getHeight() != 2048)
-          throw new Exception("صورة البيئة المضمنة غير صالحة أو بأبعاد غير متوقعة");
-        final Bitmap ready = bitmap;
-        renderer.setPanorama(ready);
+        bitmap = decodePanorama(initialName, maxTextureSize);
+        renderer.setPanorama(bitmap);
+        bitmap = null;
       } catch (Exception e) {
         if (bitmap != null) bitmap.recycle();
-        runOnUiThread(() -> {
-          loading.setVisibility(View.GONE);
-          status.setText("تعذّر تحميل صورة البيئة المضمنة. لا توجد صورة بديلة مرسومة.");
-        });
+        Log.e("MukhattatVR", "Panorama decode failed: " + initialName, e);
+        runOnUiThread(() -> { loading.setVisibility(View.GONE); status.setText("تعذّر تحميل " + environmentTitle(initialName)); });
       }
-    }, "bundled-panorama-decode").start();
+    }, "panorama-decode-" + initialName).start();
   }
 
   private void selectEnvironment(String name) {
-    if (name == null || name.equals(selectedEnvironment)) return;
+    if (!isKnownEnvironment(name) || name.equals(selectedEnvironment)) return;
     selectedEnvironment = name;
     prefs.edit().putString("environment", name).apply();
-    status.setText("جارٍ تبديل البيئة..."); loading.setVisibility(View.VISIBLE);
+    status.setText(environmentTitle(name) + " • جارٍ التحميل"); loading.setVisibility(View.VISIBLE);
     fpsDisplayUntil = System.currentTimeMillis() + 8000L;
+    final int maxSize = renderer.getMaxTextureSize();
     new Thread(() -> {
       Bitmap bitmap = null;
       try {
-        BitmapFactory.Options opts = new BitmapFactory.Options(); opts.inPreferredConfig = Bitmap.Config.RGB_565; opts.inScaled = false;
-        bitmap = BitmapFactory.decodeStream(getAssets().open(name + ".jpg"), null, opts);
-        if (bitmap == null || bitmap.getWidth() != 4096 || bitmap.getHeight() != 2048) throw new Exception("Invalid panorama");
+        bitmap = decodePanorama(name, maxSize);
         renderer.setPanorama(bitmap);
         bitmap = null;
-        runOnUiThread(() -> status.setText("البيئة: " + name + " • Poly Haven CC0"));
       } catch (Exception e) {
         if (bitmap != null) bitmap.recycle();
-        runOnUiThread(() -> { loading.setVisibility(View.GONE); status.setText("تعذّر تحميل البيئة المحددة."); });
+        Log.e("MukhattatVR", "Panorama switch failed: " + name, e);
+        runOnUiThread(() -> { loading.setVisibility(View.GONE); status.setText("تعذّر تحميل " + environmentTitle(name)); });
       }
     }, "panorama-" + name).start();
   }
@@ -458,7 +525,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     status.setVisibility(v);
     fpsLabel.setVisibility(enabled ? View.GONE : View.GONE);
     if (toolRail != null) toolRail.setVisibility(v);
-    if (settingsPanel != null) settingsPanel.setVisibility(View.GONE);
+    if (settingsScroll != null) settingsScroll.setVisibility(View.GONE);
     centerButton.setVisibility(v);
     glassesButton.setVisibility(v);
     opticsPanel.setVisibility(v);
@@ -473,10 +540,24 @@ public class MainActivity extends Activity implements SensorEventListener {
   private boolean isGlassesMode() { return renderer != null && renderer.isStereo(); }
 
   private Button makeToolButton(String glyph, String description) {
-    Button b = new Button(this); b.setText(glyph == null || glyph.isEmpty() ? description : glyph);
-    b.setTextColor(0xffdff6ff); b.setTextSize(glyph == null || glyph.isEmpty() ? 12 : 22);
-    b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setPadding(dp(5),dp(4),dp(5),dp(4));
-    b.setBackground(createRoundedBox(0xff102d4b,0xff35c8ef,10)); b.setContentDescription(description); return b;
+    Button b = new Button(this);
+    int icon = 0;
+    if ("home".equals(glyph)) icon = R.drawable.ic_home;
+    else if ("settings".equals(glyph)) icon = R.drawable.ic_settings;
+    else if ("recenter".equals(glyph)) icon = R.drawable.ic_recenter;
+    else if (description.contains("ليل") || description.contains("مخيم") || description.contains("غابة") || description.contains("Forest")) icon = R.drawable.ic_environments;
+    b.setText(icon != 0 && ("home".equals(glyph) || "settings".equals(glyph) || "recenter".equals(glyph)) ? "" : description);
+    b.setTextColor(0xffe6edf2); b.setTextSize(12);
+    b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setPadding(dp(9),dp(6),dp(9),dp(6));
+    b.setMinHeight(dp(42)); b.setMinimumHeight(dp(42));
+    b.setBackground(createRoundedBox(0xff303b46,0xff718392,12));
+    if (icon != 0) {
+      android.graphics.drawable.Drawable d = getDrawable(icon);
+      if ("home".equals(glyph) || "settings".equals(glyph) || "recenter".equals(glyph))
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(null, d, null, null);
+      else b.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null);
+    }
+    b.setContentDescription(description); return b;
   }
 
   private void recenterView() {
