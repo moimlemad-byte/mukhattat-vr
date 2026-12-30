@@ -75,7 +75,14 @@ public final class YoutubeVirtualDisplay implements AutoCloseable {
         WebView view = presentation.webView;
         if (closed || view == null) return;
         long now = SystemClock.uptimeMillis();
-        MotionEvent event = MotionEvent.obtain(downTime, now, action, x, y, 0);
+        float safeX = Math.max(0f, Math.min(WIDTH - 1f, x));
+        float safeY = Math.max(0f, Math.min(HEIGHT - 1f, y));
+        MotionEvent event = MotionEvent.obtain(downTime, now, action, safeX, safeY, 0);
+        event.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        if (action == MotionEvent.ACTION_DOWN) {
+            view.requestFocus();
+            Log.d("MukhattatVR", "YouTube touch DOWN " + safeX + "," + safeY);
+        }
         view.dispatchTouchEvent(event);
         event.recycle();
     }
