@@ -28,6 +28,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
+import android.media.MediaPlayer;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
@@ -81,6 +82,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private float touchLastX, touchLastY, touchYaw, touchPitch;
   private View eyeDivider;
   private SharedPreferences prefs;
+  private MediaPlayer campfirePlayer;
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -243,8 +245,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsScroll.setBackground(createGlassPanel(24)); settingsScroll.setClipToOutline(true);
     settingsScroll.addView(settingsPanel, new ScrollView.LayoutParams(-1, -2));
     FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Math.min(dp(390), dm.widthPixels-dp(32)),
-      Math.max(dp(240), Math.min(dp(520), dm.heightPixels-dp(150))), Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-    sp.bottomMargin=dp(112); root.addView(settingsScroll,sp);
+      ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+    sp.topMargin=dp(8); sp.bottomMargin=dp(112); root.addView(settingsScroll,sp);
     TextView st=new TextView(this); st.setText("الإعدادات"); st.setTextColor(0xffffffff); st.setTextSize(18);
     settingsPanel.addView(st,new LinearLayout.LayoutParams(-1,dp(38)));
     Button controlTool=makeToolButton("","تبديل طريقة التحكم");
@@ -280,6 +282,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     addEnvironmentThumbnail("forest_slope","الغابة"); addEnvironmentThumbnail("misty_pines","الضباب");
     addEnvironmentThumbnail("sabie_tent","المخيم"); addEnvironmentThumbnail("dikhololo_night","ليل");
     addEnvironmentThumbnail("aarfontein_night","Aarfontein");
+    addEnvironmentThumbnail("cinema_hall","سينما كلاسيكية");
+    addEnvironmentThumbnail("cinema_black","سينما سوداء");
+    addEnvironmentThumbnail("campfire","نار المخيم");
     environmentsPanel.setVisibility(View.GONE); settingsScroll.setVisibility(View.GONE);
 
     toolRail=new LinearLayout(this); toolRail.setOrientation(LinearLayout.HORIZONTAL); toolRail.setGravity(Gravity.CENTER);
@@ -440,11 +445,14 @@ public class MainActivity extends Activity implements SensorEventListener {
   // Decode the bundled CC0 panorama off the UI thread; no runtime network access.
   private boolean isKnownEnvironment(String name) {
     return "forest_slope".equals(name) || "dikhololo_night".equals(name) || "sabie_tent".equals(name) ||
-      "misty_pines".equals(name) || "aarfontein_night".equals(name);
+      "misty_pines".equals(name) || "aarfontein_night".equals(name) || "cinema_hall".equals(name) || "cinema_black".equals(name) || "campfire".equals(name);
   }
 
   private String environmentTitle(String name) {
     if ("aarfontein_night".equals(name)) return "ليل Aarfontein";
+    if ("cinema_hall".equals(name)) return "سينما كلاسيكية";
+    if ("cinema_black".equals(name)) return "سينما سوداء";
+    if ("campfire".equals(name)) return "نار المخيم";
     if ("forest_slope".equals(name)) return "Forest Slope";
     if ("dikhololo_night".equals(name)) return "Dikhololo Night";
     if ("sabie_tent".equals(name)) return "Sabie Tent";
@@ -514,6 +522,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     if (!renderer.isTextureLimitReady()) { gl.postDelayed(() -> selectEnvironment(name), 250L); return; }
     selectedEnvironment = name;
     prefs.edit().putString("environment", name).apply();
+    updateCampfireAudio();
     status.setText(environmentTitle(name) + " • جارٍ التحميل"); status.setVisibility(View.VISIBLE); status.postDelayed(() -> status.setVisibility(View.GONE), 3000L); loading.setVisibility(View.VISIBLE);
     fpsDisplayUntil = System.currentTimeMillis() + 3000L;
     final int maxSize = renderer.getMaxTextureSize();
@@ -530,6 +539,22 @@ public class MainActivity extends Activity implements SensorEventListener {
         runOnUiThread(() -> { loading.setVisibility(View.GONE); status.setText("تعذّر تحميل " + environmentTitle(name)); });
       }
     }, "panorama-" + name).start();
+  }
+
+  private void releaseCampfireAudio() {
+    if (campfirePlayer != null) { try { campfirePlayer.stop(); } catch (Exception ignored) {} campfirePlayer.release(); campfirePlayer = null; }
+  }
+  private void updateCampfireAudio() {
+    releaseCampfireAudio();
+    if (!"campfire".equals(selectedEnvironment) || isGlassesMode()) return;
+    try (android.content.res.AssetFileDescriptor afd = getAssets().openFd("campfire_crackle.wav")) {
+      MediaPlayer player = new MediaPlayer();
+      player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+      player.setLooping(true); player.setVolume(0.42f, 0.42f);
+      player.setOnPreparedListener(mp -> { if ("campfire".equals(selectedEnvironment) && !isGlassesMode()) mp.start(); else releaseCampfireAudio(); });
+      player.setOnErrorListener((mp, what, extra) -> { releaseCampfireAudio(); return true; });
+      campfirePlayer = player; player.prepareAsync();
+    } catch (Exception e) { Log.w("MukhattatVR", "Campfire audio unavailable", e); }
   }
 
   private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
@@ -580,6 +605,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(enabled && renderer!=null) renderer.updateTouchRotation(touchYaw,touchPitch);
   }
 
+  @Override protected void onDestroy() { releaseCampfireAudio(); super.onDestroy(); }
+
   @Override public void onBackPressed() {
     if (isGlassesMode()) { setGlassesMode(false); return; }
     if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) { settingsScroll.setVisibility(View.GONE); setToolbarSelection(null); return; }
@@ -590,12 +617,14 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override protected void onResume() {
     super.onResume();
     if (gl != null) gl.onResume();
+    if ("campfire".equals(selectedEnvironment)) updateCampfireAudio();
     if (!touchControl && sensors != null && rotationSensor != null)
       sensors.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
   }
 
   @Override protected void onPause() {
     if (sensors != null) sensors.unregisterListener(this);
+    releaseCampfireAudio();
     if (gl != null) gl.onPause();
     super.onPause();
   }
@@ -657,8 +686,25 @@ public class MainActivity extends Activity implements SensorEventListener {
       "precision mediump float;" +
       "varying vec2 vTex;" +
       "uniform sampler2D uTexture;" +
+      "uniform float uFireTime;" +
+      "uniform float uFireEnabled;" +
       "void main(){" +
-      "  gl_FragColor = texture2D(uTexture, vec2(vTex.x, 1.0 - vTex.y));" +
+      "  vec2 uv = vec2(vTex.x, 1.0 - vTex.y);" +
+      "  vec4 color = texture2D(uTexture, uv);" +
+      "  if (uFireEnabled > 0.5) {" +
+      "    float t = uFireTime;" +
+      "    float x = (uv.x - 0.5) * 2.0;" +
+      "    float y = (0.75 - uv.y) * 5.0;" +
+      "    float wobble = sin(x * 34.0 + t * 7.0) * 0.018 + sin(x * 17.0 - t * 4.7) * 0.025;" +
+      "    float width = max(0.0, (1.0 - y) * 0.13 + 0.012 + wobble);" +
+      "    float flame = step(0.0, y) * step(y, 1.0) * (1.0 - smoothstep(width - 0.018, width + 0.018, abs(x)));" +
+      "    float flicker = 0.76 + 0.24 * sin(t * 10.0 + sin(t * 3.0));" +
+      "    vec3 fire = mix(vec3(0.95,0.12,0.015), vec3(1.0,0.78,0.22), clamp(y * 1.15,0.0,1.0));" +
+      "    color.rgb = mix(color.rgb, fire, flame * flicker);" +
+      "    float glow = exp(-(x*x)/0.035 - ((uv.y-0.70)*(uv.y-0.70))/0.018) * (0.20 + 0.10 * sin(t*8.0));" +
+      "    color.rgb += vec3(1.0,0.24,0.025) * glow;" +
+      "  }" +
+      "  gl_FragColor = color;" +
       "}";
     private static final String DIST_VERT =
       "attribute vec2 aQuadPos;" +
@@ -696,7 +742,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private FloatBuffer vertices, uvs;
     private FloatBuffer quadVertices, quadUvs;
     private int sceneProgram, distortionProgram, texture;
-    private int scenePosLoc, sceneUvLoc, sceneMvpLoc, sceneTexLoc;
+    private int scenePosLoc, sceneUvLoc, sceneMvpLoc, sceneTexLoc, sceneFireTimeLoc, sceneFireEnabledLoc;
     private int distPosLoc, distUvLoc, distSceneLoc, distK1Loc, distK2Loc, distAspectLoc, distCenterLoc;
     private int eyeFbo, eyeColorTex, eyeDepthRb, fboWidth, fboHeight;
     private int vertexCount;
@@ -812,6 +858,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         sceneUvLoc = GLES20.glGetAttribLocation(sceneProgram, "aTex");
         sceneMvpLoc = GLES20.glGetUniformLocation(sceneProgram, "uMvp");
         sceneTexLoc = GLES20.glGetUniformLocation(sceneProgram, "uTexture");
+        sceneFireTimeLoc = GLES20.glGetUniformLocation(sceneProgram, "uFireTime");
+        sceneFireEnabledLoc = GLES20.glGetUniformLocation(sceneProgram, "uFireEnabled");
       }
 
       distortionProgram = buildProgram(DIST_VERT, DIST_FRAG);
@@ -963,6 +1011,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
       GLES20.glUniform1i(sceneTexLoc, 0);
+      GLES20.glUniform1f(sceneFireTimeLoc, (System.nanoTime() % 10000000000L) / 1000000000f);
+      GLES20.glUniform1f(sceneFireEnabledLoc, "campfire".equals(host.selectedEnvironment) ? 1f : 0f);
 
       // Monoscopic 360° panorama is at optical infinity: both eyes must share the
       // exact same orientation and camera position to avoid unit-sphere parallax.
