@@ -382,8 +382,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-touchLastX,dy=event.getY()-touchLastY;touchLastX=event.getX();touchLastY=event.getY();
         float yawDelta=(invertHorizontal?dx:-dx)*0.004f;
         float pitchDelta=(invertVertical?dy:-dy)*0.004f;
-        touchYaw+=yawDelta;touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+pitchDelta));
-        renderer.updateTouchDelta(yawDelta,pitchDelta);return true;}
+        touchYaw+=yawDelta;float nextPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+pitchDelta));float appliedPitch=nextPitch-touchPitch;touchPitch=nextPitch;
+        renderer.updateTouchDelta(yawDelta,appliedPitch);return true;}
       return event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL;
     });
         setContentView(root);
@@ -919,7 +919,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile boolean hudDirty=true, hudVisible=true;
     private int hudMode=0;
     private final float[] hudModel=new float[16];
-    private float hudHalfWidth=1.42f,hudHalfHeight=.42f;
+    private float hudHalfWidth=.55f,hudHalfHeight=.18f;
+    private boolean hudModelReady=false;
     private long gazeStartNs=0L;
     private int gazeAction=-1;
     private int scenePosLoc, sceneUvLoc, sceneMvpLoc, sceneTexLoc;
@@ -1285,10 +1286,12 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     private void drawHud(int eyeW) {
       if(!hudVisible||hudTextureId==0||sceneProgram==0)return;getView(view);
-      float[] invView=new float[16],local=new float[16],tmp=new float[16];Matrix.invertM(invView,0,view,0);
-      Matrix.setIdentityM(local,0);
-      if(youtubeVisible){hudHalfWidth=.55f;hudHalfHeight=.15f;Matrix.translateM(local,0,0f,-1.82f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}
-      else{hudHalfWidth=.55f;hudHalfHeight=.18f;Matrix.translateM(local,0,0f,-0.72f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}Matrix.multiplyMM(hudModel,0,invView,0,local,0);
+      float[] invView=new float[16],local=new float[16],tmp=new float[16];
+      if(!hudModelReady){Matrix.invertM(invView,0,view,0);Matrix.setIdentityM(local,0);
+        if(youtubeVisible){hudHalfWidth=.55f;hudHalfHeight=.15f;Matrix.translateM(local,0,0f,-1.82f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}
+        else{hudHalfWidth=.55f;hudHalfHeight=.18f;Matrix.translateM(local,0,0f,-0.72f,-2.25f);Matrix.scaleM(local,0,hudHalfWidth,hudHalfHeight,1f);}
+        Matrix.multiplyMM(hudModel,0,invView,0,local,0);hudModelReady=true;
+      }
       Matrix.multiplyMM(tmp,0,view,0,hudModel,0);Matrix.multiplyMM(mvp,0,eyeProj,0,tmp,0);GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUseProgram(sceneProgram);
       youtubeVertices.position(0);youtubeUvs.position(0);GLES20.glEnableVertexAttribArray(scenePosLoc);GLES20.glVertexAttribPointer(scenePosLoc,3,GLES20.GL_FLOAT,false,0,youtubeVertices);
       GLES20.glEnableVertexAttribArray(sceneUvLoc);GLES20.glVertexAttribPointer(sceneUvLoc,2,GLES20.GL_FLOAT,false,0,youtubeUvs);GLES20.glUniformMatrix4fv(sceneMvpLoc,1,false,mvp,0);
@@ -1303,8 +1306,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(hudMode==1||hudMode==2){p.setColor(0xEE111C27);canvas.drawRoundRect(80,12,944,135,34,34,p);p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(36);if(hudMode==1){canvas.drawText("اختر البيئة",512,48,p);String[] env={"الغابة","الضباب","المخيم","ليل","Aarfontein"};for(int i=0;i<5;i++)canvas.drawText(env[i],170+i*170,112,p);}else{canvas.drawText("الإعدادات",512,38,p);p.setTextSize(22);canvas.drawText("التحكم لمس / جيروسكوب",512,64,p);canvas.drawText("عكس أفقي        عكس رأسي",512,88,p);canvas.drawText("IPD  −                  +",512,111,p);canvas.drawText("العدسات  −        +       ضبط",512,133,p);}}
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hudTextureId);android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,hudBitmap,0);hudDirty=false;
     }
-    void setHudVisible(boolean v){hudVisible=v;hudDirty=true;if(v&&youtubeVisible&&host.gl!=null)host.gl.postDelayed(()->{if(youtubeVisible&&hudMode==0) setHudVisible(false);},4500L);} boolean isHudVisible(){return hudVisible;}
-    void setHudMode(int mode){hudMode=mode;hudVisible=true;hudDirty=true;if(youtubeVisible&&mode==0&&host.gl!=null)host.gl.postDelayed(()->{if(youtubeVisible&&hudMode==0)setHudVisible(false);},4500L);}
+    void setHudVisible(boolean v){if(v&&!hudVisible)hudModelReady=false;hudVisible=v;hudDirty=true;if(v&&youtubeVisible&&host.gl!=null)host.gl.postDelayed(()->{if(youtubeVisible&&hudMode==0) setHudVisible(false);},4500L);} boolean isHudVisible(){return hudVisible;}
+    void setHudMode(int mode){hudMode=mode;hudVisible=true;hudModelReady=false;hudDirty=true;if(youtubeVisible&&mode==0&&host.gl!=null)host.gl.postDelayed(()->{if(youtubeVisible&&hudMode==0)setHudVisible(false);},4500L);}
     int getHudMode(){return hudMode;}
     void activateGazeHud(){if(gazeAction>=0)host.handleHudAction(gazeAction);}
     synchronized float[] mapHudTouch(float x,float y,int vw,int vh){return mapPlaneTouch(x,y,vw,vh,hudModel,hudHalfWidth,hudHalfHeight);}
@@ -1312,7 +1315,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     void activateHudAt(float x,float y){int a=hitHud(x,y);if(a>=0)host.runOnUiThread(()->host.handleHudAction(a));}
     private int hitHud(float x,float y){if(y>145)return Math.min(4,Math.max(0,(int)(x/204.8f)));if(hudMode==1&&y<135)return 10+Math.min(4,Math.max(0,(int)((x-80)/172.8f)));if(hudMode==2&&y<145){if(y<55)return 20;if(y<85)return x<512?22:23;if(y<115)return x<512?24:25;return x<340?26:(x<680?27:28);}return -1;}
     private void updateGazeSelection(){if(!hudVisible)return;float[] xy=mapGazeToHud();if(xy==null){gazeAction=-1;gazeStartNs=0;return;}int a=hitHud(xy[0],xy[1]);if(a<0){gazeAction=-1;gazeStartNs=0;return;}long now=System.nanoTime();if(a!=gazeAction){gazeAction=a;gazeStartNs=now;}else if(now-gazeStartNs>900_000_000L){gazeStartNs=now+3_000_000_000L;host.runOnUiThread(()->host.handleHudAction(a));}}
-    private float[] mapGazeToHud(){float[] v=new float[16],iv=new float[16],o={0,0,0,1},d={0,youtubeVisible?-.84f:-.38f,-1,0},wo=new float[4],wd=new float[4];getView(v);Matrix.invertM(iv,0,v,0);Matrix.multiplyMV(wo,0,iv,0,o,0);Matrix.multiplyMV(wd,0,iv,0,d,0);float[] n={hudModel[8],hudModel[9],hudModel[10]},p={hudModel[12],hudModel[13],hudModel[14]};float den=wd[0]*n[0]+wd[1]*n[1]+wd[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((p[0]-wo[0])*n[0]+(p[1]-wo[1])*n[1]+(p[2]-wo[2])*n[2])/den;if(t<0)return null;float[] pt={wo[0]+t*wd[0],wo[1]+t*wd[1],wo[2]+t*wd[2],1},im=new float[16],loc=new float[4];if(!Matrix.invertM(im,0,hudModel,0))return null;Matrix.multiplyMV(loc,0,im,0,pt,0);if(Math.abs(loc[0])>hudHalfWidth||Math.abs(loc[1])>hudHalfHeight)return null;return new float[]{(loc[0]/hudHalfWidth+1)*512,(1-loc[1]/hudHalfHeight)*128};}
+    private float[] mapGazeToHud(){float[] v=new float[16],iv=new float[16],o={0,0,0,1},d={0,0,-1,0},wo=new float[4],wd=new float[4];getView(v);Matrix.invertM(iv,0,v,0);Matrix.multiplyMV(wo,0,iv,0,o,0);Matrix.multiplyMV(wd,0,iv,0,d,0);float[] n={hudModel[8],hudModel[9],hudModel[10]},p={hudModel[12],hudModel[13],hudModel[14]};float den=wd[0]*n[0]+wd[1]*n[1]+wd[2]*n[2];if(Math.abs(den)<1e-6)return null;float t=((p[0]-wo[0])*n[0]+(p[1]-wo[1])*n[1]+(p[2]-wo[2])*n[2])/den;if(t<0)return null;float[] pt={wo[0]+t*wd[0],wo[1]+t*wd[1],wo[2]+t*wd[2],1},im=new float[16],loc=new float[4];if(!Matrix.invertM(im,0,hudModel,0))return null;Matrix.multiplyMV(loc,0,im,0,pt,0);if(Math.abs(loc[0])>hudHalfWidth||Math.abs(loc[1])>hudHalfHeight)return null;return new float[]{(loc[0]/hudHalfWidth+1)*512,(1-loc[1]/hudHalfHeight)*128};}
 
     private void drawYoutubeScreen(int eyeW) {
       if(!youtubeVisible||youtubeProgram==0||youtubeTextureId==0||youtubeSurfaceTexture==null)return;
