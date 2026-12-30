@@ -63,6 +63,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private TextView ipdLabel, distortionLabel;
   private LinearLayout opticsPanel, settingsPanel, toolRail;
   private TextView fpsLabel;
+  private volatile long fpsDisplayUntil;
   private String selectedEnvironment = "forest_slope";
   private boolean touchControl = false;
   private float touchLastX, touchLastY, touchYaw, touchPitch;
@@ -397,6 +398,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   // Decode the bundled CC0 panorama off the UI thread; no runtime network access.
   private void loadBundledPanorama() {
     status.setText("جارٍ تحميل البيئة الواقعية من ملفات التطبيق...");
+    fpsDisplayUntil = System.currentTimeMillis() + 8000L;
     loading.setVisibility(View.VISIBLE);
     new Thread(() -> {
       Bitmap bitmap = null;
@@ -424,6 +426,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     selectedEnvironment = name;
     prefs.edit().putString("environment", name).apply();
     status.setText("جارٍ تبديل البيئة..."); loading.setVisibility(View.VISIBLE);
+    fpsDisplayUntil = System.currentTimeMillis() + 8000L;
     new Thread(() -> {
       Bitmap bitmap = null;
       try {
@@ -616,6 +619,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
     private final MainActivity host;
+    private long fpsWindowStartNs = 0L;
+    private int fpsFrames = 0;
 
     PanoramaRenderer(MainActivity activity) {
       host = activity;
@@ -895,6 +900,20 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     @Override public void onDrawFrame(GL10 unused) {
+      long fpsNow = System.nanoTime();
+      if (fpsWindowStartNs == 0L) fpsWindowStartNs = fpsNow;
+      fpsFrames++;
+      long fpsElapsed = fpsNow - fpsWindowStartNs;
+      if (fpsElapsed >= 1_000_000_000L) {
+        final int measuredFps = Math.round(fpsFrames * 1_000_000_000f / fpsElapsed);
+        fpsFrames = 0; fpsWindowStartNs = fpsNow;
+        host.runOnUiThread(() -> {
+          if (System.currentTimeMillis() < host.fpsDisplayUntil && !host.isGlassesMode()) {
+            host.fpsLabel.setText("FPS: " + measuredFps);
+            host.fpsLabel.setVisibility(View.VISIBLE);
+          } else host.fpsLabel.setVisibility(View.GONE);
+        });
+      }
       if (needsTexture) {
         synchronized (this) {
           Bitmap image = panoramaBitmap;
