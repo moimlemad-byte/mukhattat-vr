@@ -657,6 +657,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     touchControl=enabled; prefs.edit().putBoolean("touch_control",enabled).apply();
     if(sensors!=null) sensors.unregisterListener(this);
     if(!enabled && sensors!=null && rotationSensor!=null && gl!=null && gl.isShown()) sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);
+    if(enabled){touchYaw=0f;touchPitch=0f;}
     if(renderer!=null) renderer.switchControlMode(enabled);
   }
 
@@ -672,10 +673,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(action==21){recenterView();return;}
     if(action==22&&invertXSwitch!=null){invertXSwitch.setChecked(!invertHorizontal);return;}
     if(action==23&&invertYSwitch!=null){invertYSwitch.setChecked(!invertVertical);return;}
-    if(action==24&&ipdSeek!=null){ipdSeek.setProgress(Math.max(0,ipdSeek.getProgress()-1));return;}
-    if(action==25&&ipdSeek!=null){ipdSeek.setProgress(Math.min(ipdSeek.getMax(),ipdSeek.getProgress()+1));return;}
-    if(action==26&&distortionSeek!=null){distortionSeek.setProgress(Math.max(0,distortionSeek.getProgress()-5));return;}
-    if(action==27&&distortionSeek!=null){distortionSeek.setProgress(Math.min(distortionSeek.getMax(),distortionSeek.getProgress()+5));return;}
+    if(action==24&&ipdSeek!=null){ipdSeek.setProgress(Math.max(0,ipdSeek.getProgress()-1));prefs.edit().putInt("ipd",IPD_MIN_MM+ipdSeek.getProgress()).apply();return;}
+    if(action==25&&ipdSeek!=null){ipdSeek.setProgress(Math.min(ipdSeek.getMax(),ipdSeek.getProgress()+1));prefs.edit().putInt("ipd",IPD_MIN_MM+ipdSeek.getProgress()).apply();return;}
+    if(action==26&&distortionSeek!=null){distortionSeek.setProgress(Math.max(0,distortionSeek.getProgress()-5));prefs.edit().putInt("barrel_strength",distortionSeek.getProgress()).apply();return;}
+    if(action==27&&distortionSeek!=null){distortionSeek.setProgress(Math.min(distortionSeek.getMax(),distortionSeek.getProgress()+5));prefs.edit().putInt("barrel_strength",distortionSeek.getProgress()).apply();return;}
     if(action==28){prefs.edit().clear().apply();setTouchControl(false);if(invertXSwitch!=null)invertXSwitch.setChecked(true);if(invertYSwitch!=null)invertYSwitch.setChecked(true);if(ipdSeek!=null)ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);if(distortionSeek!=null)distortionSeek.setProgress(BARREL_DEFAULT_PCT);return;}
   }
 
