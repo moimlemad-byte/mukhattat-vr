@@ -185,10 +185,12 @@ final class YouTubeFloatingWindow {
       case MotionEvent.ACTION_MOVE:
         float nx = dragX + e.getRawX() - startX;
         float ny = dragY + e.getRawY() - startY;
-        float maxX = Math.max(0, root.getWidth() - stack.getWidth());
-        float maxY = Math.max(0, root.getHeight() - stack.getHeight());
-        stack.setX(Math.max(0, Math.min(maxX, nx)));
-        stack.setY(Math.max(0, Math.min(maxY, ny)));
+        float minX = -stack.getLeft();
+        float maxX = root.getWidth() - stack.getRight();
+        float minY = -stack.getTop();
+        float maxY = root.getHeight() - stack.getBottom();
+        stack.setX(Math.max(minX, Math.min(maxX, nx)));
+        stack.setY(Math.max(minY, Math.min(maxY, ny)));
         return true;
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL:
