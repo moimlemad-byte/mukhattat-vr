@@ -760,6 +760,22 @@ public class MainActivity extends Activity implements SensorEventListener {
       "void main(){" +
       "  gl_FragColor = texture2D(uTexture, vec2(vTex.x, 1.0 - vTex.y));" +
       "}";
+    private static final String YOUTUBE_VERT =
+      "attribute vec3 aPosition;" +
+      "attribute vec2 aTex;" +
+      "uniform mat4 uMvp;" +
+      "uniform mat4 uTexMatrix;" +
+      "varying vec2 vTex;" +
+      "void main(){" +
+      "  vTex = (uTexMatrix * vec4(aTex,0.0,1.0)).xy;" +
+      "  gl_Position = uMvp * vec4(aPosition,1.0);" +
+      "}";
+    private static final String YOUTUBE_FRAG =
+      "#extension GL_OES_EGL_image_external : require\\n" +
+      "precision mediump float;" +
+      "varying vec2 vTex;" +
+      "uniform samplerExternalOES uVideo;" +
+      "void main(){ gl_FragColor = texture2D(uVideo,vTex); }";
     private static final String DIST_VERT =
       "attribute vec2 aQuadPos;" +
       "attribute vec2 aQuadUv;" +
@@ -794,8 +810,16 @@ public class MainActivity extends Activity implements SensorEventListener {
       "}";
 
     private FloatBuffer vertices, uvs;
-    private FloatBuffer quadVertices, quadUvs;
-    private int sceneProgram, distortionProgram, texture;
+    private FloatBuffer quadVertices, quadUvs, youtubeVertices, youtubeUvs;
+    private int sceneProgram, distortionProgram, youtubeProgram, texture;
+    private int youtubePositionLoc, youtubeUvLoc, youtubeMvpLoc, youtubeTexMatrixLoc, youtubeSamplerLoc;
+    private static final int GL_TEXTURE_EXTERNAL_OES = 0x8D65;
+    private int youtubeTextureId;
+    private SurfaceTexture youtubeSurfaceTexture;
+    private volatile boolean youtubeFrameAvailable = false;
+    private volatile boolean youtubeVisible = false;
+    private final float[] youtubeModel = new float[16], youtubeTexMatrix = new float[16];
+    private final float[] youtubeTemp = new float[16], youtubeVp = new float[16], youtubeInverseVp = new float[16];
     private int scenePosLoc, sceneUvLoc, sceneMvpLoc, sceneTexLoc;
     private int distPosLoc, distUvLoc, distSceneLoc, distK1Loc, distK2Loc, distAspectLoc, distCenterLoc;
     private int eyeFbo, eyeColorTex, eyeDepthRb, fboWidth, fboHeight;
@@ -821,6 +845,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       Matrix.setIdentityM(center, 0);
       buildSphere(72, 36);
       buildQuad();
+      buildYoutubeQuad();
+      Matrix.setIdentityM(youtubeTexMatrix,0);
     }
 
     private void buildSphere(int slices, int stacks) {
@@ -846,6 +872,15 @@ public class MainActivity extends Activity implements SensorEventListener {
       vertices.put(p).position(0);
       uvs = ByteBuffer.allocateDirect(t.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
       uvs.put(t).position(0);
+    }
+
+    private void buildYoutubeQuad() {
+      float[] p={-1f,-1f,0f, 1f,-1f,0f, -1f,1f,0f, 1f,-1f,0f, 1f,1f,0f, -1f,1f,0f};
+      float[] t={0f,0f, 1f,0f, 0f,1f, 1f,0f, 1f,1f, 0f,1f};
+      youtubeVertices=ByteBuffer.allocateDirect(p.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+      youtubeVertices.put(p).position(0);
+      youtubeUvs=ByteBuffer.allocateDirect(t.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+      youtubeUvs.put(t).position(0);
     }
 
     private void buildQuad() {
@@ -878,6 +913,53 @@ public class MainActivity extends Activity implements SensorEventListener {
     int getMaxTextureSize() { return Math.max(2048, maxTextureSize); }
     boolean isTextureLimitReady() { return textureLimitReady; }
     void setStereo(boolean value) { stereo = value; }
+    void openYoutubeScreen() {
+      synchronized(this) {
+        Matrix.transposeM(inverse,0,current,0);
+        Matrix.multiplyMM(view,0,inverse,0,center,0);
+        float[] invView=new float[16];
+        if(!Matrix.invertM(invView,0,view,0))Matrix.setIdentityM(invView,0);
+        float[] local=new float[16];Matrix.setIdentityM(local,0);
+        Matrix.translateM(local,0,0f,0f,-3.0f);
+        Matrix.scaleM(local,0,1.40f,0.7875f,1f);
+        Matrix.multiplyMM(youtubeModel,0,invView,0,local,0);
+        youtubeVisible=true;
+      }
+    }
+    void closeYoutubeScreen() { youtubeVisible=false; }
+    void releaseYoutubeSurfaceTexture() {
+      SurfaceTexture st=youtubeSurfaceTexture;youtubeSurfaceTexture=null;
+      if(st!=null){try{st.release();}catch(Throwable ignored){}}
+    }
+    synchronized float[] mapYoutubeTouch(float x,float y,int viewWidth,int viewHeight) {
+      if(!youtubeVisible||viewWidth<=0||viewHeight<=0)return null;
+      Matrix.transposeM(inverse,0,current,0);
+      Matrix.multiplyMM(view,0,inverse,0,center,0);
+      Matrix.perspectiveM(eyeProj,0,75f,viewWidth/(float)viewHeight,0.1f,100f);
+      Matrix.multiplyMM(youtubeVp,0,eyeProj,0,view,0);
+      Matrix.multiplyMM(youtubeTemp,0,youtubeVp,0,youtubeModel,0);
+      if(!Matrix.invertM(youtubeInverseVp,0,youtubeTemp,0))return null;
+      float nx=(x/(float)viewWidth)*2f-1f, ny=1f-(y/(float)viewHeight)*2f;
+      float[] near={nx,ny,-1f,1f},far={nx,ny,1f,1f};
+      float[] a=new float[4],b=new float[4];
+      Matrix.multiplyMV(a,0,youtubeInverseVp,0,near,0);
+      Matrix.multiplyMV(b,0,youtubeInverseVp,0,far,0);
+      if(Math.abs(a[3])<1e-6f||Math.abs(b[3])<1e-6f)return null;
+      for(int i=0;i<3;i++){a[i]/=a[3];b[i]/=b[3];}
+      float[] origin={youtubeModel[12],youtubeModel[13],youtubeModel[14]};
+      float[] normal={youtubeModel[8],youtubeModel[9],youtubeModel[10]};
+      float[] dir={b[0]-a[0],b[1]-a[1],b[2]-a[2]};
+      float denom=dir[0]*normal[0]+dir[1]*normal[1]+dir[2]*normal[2];
+      if(Math.abs(denom)<1e-6f)return null;
+      float t=((origin[0]-a[0])*normal[0]+(origin[1]-a[1])*normal[1]+(origin[2]-a[2])*normal[2])/denom;
+      if(t<0f)return null;
+      float[] world={a[0]+t*dir[0],a[1]+t*dir[1],a[2]+t*dir[2],1f};
+      float[] invModel=new float[16];if(!Matrix.invertM(invModel,0,youtubeModel,0))return null;
+      float[] localHit=new float[4];Matrix.multiplyMV(localHit,0,invModel,0,world,0);
+      if(Math.abs(localHit[0])>1f||Math.abs(localHit[1])>1f)return null;
+      return new float[]{(localHit[0]+1f)*YoutubeVirtualDisplay.WIDTH*0.5f,
+                         (1f-localHit[1])*YoutubeVirtualDisplay.HEIGHT*0.5f};
+    }
     boolean isStereo() { return stereo; }
     void setIpd(int value) { ipdMm = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, value)); }
     void setBarrelStrength(int value) { barrelStrength = Math.max(0, Math.min(100, value)); }
@@ -914,6 +996,14 @@ public class MainActivity extends Activity implements SensorEventListener {
         sceneTexLoc = GLES20.glGetUniformLocation(sceneProgram, "uTexture");
       }
 
+      youtubeProgram = buildProgram(YOUTUBE_VERT,YOUTUBE_FRAG);
+      if(youtubeProgram!=0) {
+        youtubePositionLoc=GLES20.glGetAttribLocation(youtubeProgram,"aPosition");
+        youtubeUvLoc=GLES20.glGetAttribLocation(youtubeProgram,"aTex");
+        youtubeMvpLoc=GLES20.glGetUniformLocation(youtubeProgram,"uMvp");
+        youtubeTexMatrixLoc=GLES20.glGetUniformLocation(youtubeProgram,"uTexMatrix");
+        youtubeSamplerLoc=GLES20.glGetUniformLocation(youtubeProgram,"uVideo");
+      }
       distortionProgram = buildProgram(DIST_VERT, DIST_FRAG);
       if (distortionProgram != 0) {
         distPosLoc = GLES20.glGetAttribLocation(distortionProgram, "aQuadPos");
@@ -934,6 +1024,24 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
       // The real bundled panorama is uploaded asynchronously when decoding completes.
+      createYoutubeSurfaceTexture();
+    }
+
+    private void createYoutubeSurfaceTexture() {
+      if(youtubeSurfaceTexture!=null){try{youtubeSurfaceTexture.release();}catch(Throwable ignored){}youtubeSurfaceTexture=null;}
+      int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);youtubeTextureId=ids[0];
+      GLES20.glBindTexture(GL_TEXTURE_EXTERNAL_OES,youtubeTextureId);
+      GLES20.glTexParameteri(GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+      GLES20.glTexParameteri(GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
+      GLES20.glTexParameteri(GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+      try {
+        youtubeSurfaceTexture=new SurfaceTexture(youtubeTextureId);
+        youtubeSurfaceTexture.setDefaultBufferSize(YoutubeVirtualDisplay.WIDTH,YoutubeVirtualDisplay.HEIGHT);
+        youtubeSurfaceTexture.setOnFrameAvailableListener(st->{youtubeFrameAvailable=true;if(host.gl!=null)host.gl.requestRender();});
+        SurfaceTexture ready=youtubeSurfaceTexture;
+        host.runOnUiThread(()->host.onYoutubeSurfaceReady(ready));
+      } catch(Throwable error) { Log.e(TAG,"Unable to create YouTube SurfaceTexture",error); }
     }
 
     private int buildProgram(String vertSrc, String fragSrc) {
@@ -1052,6 +1160,28 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glViewport(0, 0, w, h);
     }
 
+    private void drawYoutubeScreen(int eyeW) {
+      if(!youtubeVisible||youtubeProgram==0||youtubeTextureId==0||youtubeSurfaceTexture==null)return;
+      Matrix.multiplyMM(youtubeTemp,0,view,0,youtubeModel,0);
+      Matrix.multiplyMM(mvp,0,eyeProj,0,youtubeTemp,0);
+      GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+      GLES20.glUseProgram(youtubeProgram);
+      youtubeVertices.position(0);youtubeUvs.position(0);
+      GLES20.glEnableVertexAttribArray(youtubePositionLoc);
+      GLES20.glVertexAttribPointer(youtubePositionLoc,3,GLES20.GL_FLOAT,false,0,youtubeVertices);
+      GLES20.glEnableVertexAttribArray(youtubeUvLoc);
+      GLES20.glVertexAttribPointer(youtubeUvLoc,2,GLES20.GL_FLOAT,false,0,youtubeUvs);
+      GLES20.glUniformMatrix4fv(youtubeMvpLoc,1,false,mvp,0);
+      GLES20.glUniformMatrix4fv(youtubeTexMatrixLoc,1,false,youtubeTexMatrix,0);
+      GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+      GLES20.glBindTexture(GL_TEXTURE_EXTERNAL_OES,youtubeTextureId);
+      GLES20.glUniform1i(youtubeSamplerLoc,0);
+      GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);
+      GLES20.glDisableVertexAttribArray(youtubePositionLoc);
+      GLES20.glDisableVertexAttribArray(youtubeUvLoc);
+      GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+    }
+
     private void drawSphere(int eyeW) {
       GLES20.glUseProgram(sceneProgram);
       vertices.position(0);
@@ -1074,6 +1204,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
       GLES20.glDisableVertexAttribArray(scenePosLoc);
       GLES20.glDisableVertexAttribArray(sceneUvLoc);
+      drawYoutubeScreen(eyeW);
     }
 
     private void drawDistortedEye(int eye, int eyeW, float k1, float k2, float shift) {
@@ -1141,6 +1272,11 @@ public class MainActivity extends Activity implements SensorEventListener {
       Matrix.transposeM(inverse, 0, current, 0);
       Matrix.multiplyMM(view, 0, inverse, 0, center, 0);
 
+      if(youtubeFrameAvailable && youtubeSurfaceTexture!=null) {
+        youtubeFrameAvailable=false;
+        try { youtubeSurfaceTexture.updateTexImage();youtubeSurfaceTexture.getTransformMatrix(youtubeTexMatrix); }
+        catch(Throwable error){Log.w(TAG,"YouTube frame update failed",error);}
+      }
       boolean useStereo = stereo;
       int eyeW = useStereo ? Math.max(1, width / 2) : width;
 
