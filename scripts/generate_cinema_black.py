@@ -1,4 +1,4 @@
-import bpy, math
+import bpy, math, os
 from mathutils import Vector
 
 # Build a compact, dark modern cinema and render it as a 360-degree equirectangular panorama.
@@ -62,7 +62,7 @@ for side in (-1,1):
 # Camera at seated eye height; equirectangular output gives full 360-degree head movement.
 bpy.ops.object.camera_add(location=(0,7.2,1.65))
 cam=bpy.context.object
-cam.rotation_euler=(math.radians(90),0,0)
+cam.rotation_euler=(math.radians(-90),0,0)
 cam.data.type='PANO'; cam.data.panorama_type='EQUIRECTANGULAR'
 bpy.context.scene.camera=cam
 
@@ -75,7 +75,7 @@ scene.render.resolution_y=1024
 scene.render.resolution_percentage=100
 scene.render.image_settings.file_format='JPEG'
 scene.render.image_settings.quality=90
-scene.render.filepath='app/src/main/assets/cinema_black.jpg'
+scene.render.filepath=os.path.abspath('app/src/main/assets/cinema_black.jpg')
 scene.world.color=(0.001,0.001,0.002)
 scene.view_settings.view_transform='Standard'
 scene.view_settings.look='Medium High Contrast'
