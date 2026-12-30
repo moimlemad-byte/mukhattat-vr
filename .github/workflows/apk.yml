@@ -39,40 +39,31 @@ jobs:
         run: |
           set -euo pipefail
           cd app/src/main/assets
-          python -m pip install --quiet Pillow requests
+          cd app/src/main/assets
+          curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/9/98/Dikhololo_night_-_Panorama_%28Greg_Zaal_via_Poly_Haven%29.jpg' -o /tmp/dikhololo_night_source.jpg
+          curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/archive/2/2e/20241009092026%21Sabie_tent_%E2%80%93_Panorama_%28Greg_Zaal_via_Poly_Haven.jpg' -o /tmp/sabie_tent_source.jpg
+          curl --fail --location --retry 3 'https://upload.wikimedia.org/wikipedia/commons/f/ff/Misty_pines_%E2%80%93_Panorama_%28Greg_Zaal_via_Poly_Haven%29.jpg' -o /tmp/misty_pines_source.jpg
+          python -m pip install --quiet Pillow
           python - <<'PY'
           from PIL import Image
-          import hashlib, io, os, requests
-          api = requests.Session()
-          api.headers['User-Agent'] = 'MukhattatVR/2.5 (https://github.com/moimlemad-byte/mukhattat-vr; offline panorama build)'
-          for asset in ('dikhololo_night', 'sabie_tent', 'misty_pines'):
-              data = api.get(f'https://api.polyhaven.com/files/{asset}', timeout=60)
-              data.raise_for_status()
-              tree = data.json()
-              hdri = tree.get('hdri', tree)
-              resolution = hdri.get('8k') or hdri.get('4k')
-              if not resolution or 'jpg' not in resolution:
-                  raise SystemExit(f'Poly Haven JPG missing for {asset}')
-              file_info = resolution['jpg']
-              response = api.get(file_info['url'], timeout=180)
-              response.raise_for_status()
-              payload = response.content
-              expected = file_info.get('md5')
-              if expected and hashlib.md5(payload).hexdigest() != expected:
-                  raise SystemExit(f'Poly Haven MD5 mismatch for {asset}')
-              image = Image.open(io.BytesIO(payload))
-              if image.format != 'JPEG' or image.size not in ((4096, 2048), (8192, 4096)):
-                  raise SystemExit(f'Unexpected source image {asset}: {image.format} {image.size}')
-              image = image.convert('RGB')
-              if image.size != (4096, 2048):
-                  image = image.resize((4096, 2048), Image.Resampling.LANCZOS)
-              path = asset + '.jpg'
-              image.save(path, 'JPEG', quality=92, optimize=True)
+          import hashlib, os
+          for name in ('dikhololo_night', 'sabie_tent', 'misty_pines'):
+              source = '/tmp/' + name + '_source.jpg'
+              with Image.open(source) as im:
+                  if im.format != 'JPEG' or im.size not in ((8192, 4096), (16384, 8192)):
+                      raise SystemExit(f'Invalid source {source}: {im.format} {im.size}')
+                  im.verify()
+              im = Image.open(source)
+              im.draft('RGB', (4096, 2048))
+              im = im.convert('RGB')
+              if im.size != (4096, 2048):
+                  im = im.resize((4096, 2048), Image.Resampling.LANCZOS)
+              path = name + '.jpg'
+              im.save(path, 'JPEG', quality=92, optimize=True)
               with Image.open(path) as check:
-                  if check.size != (4096, 2048) or check.format != 'JPEG':
+                  if check.format != 'JPEG' or check.size != (4096, 2048):
                       raise SystemExit(f'Invalid final panorama {path}')
-              digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
-              print(f'{path}: 4096x2048 JPEG, {os.path.getsize(path)} bytes, sha256={digest}')
+              print(f'{path}: 4096x2048 JPEG, {os.path.getsize(path)} bytes, sha256={hashlib.sha256(open(path, "rb").read()).hexdigest()}')
           PY
           printf '%s\\n' 'dikhololo_night: Poly Haven, CC0 1.0, https://polyhaven.com/a/dikhololo_night' 'sabie_tent: Poly Haven, CC0 1.0, https://polyhaven.com/a/sabie_tent' 'misty_pines: Poly Haven, CC0 1.0, https://polyhaven.com/a/misty_pines' > polyhaven_environments_license.txt
       - name: Verify app version
