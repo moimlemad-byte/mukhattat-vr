@@ -177,8 +177,8 @@ final class YouTubeFloatingWindow {
 
   private void updateResizeArcPosition() {
     if (resizeArc == null || stack == null || root.getWidth() == 0) return;
-    float left = (root.getWidth() - stack.getWidth()) * 0.5f + stack.getTranslationX() + stack.getWidth() * baseScale - dp(20);
-    float top = (root.getHeight() - stack.getHeight()) * 0.5f + stack.getTranslationY() + stack.getHeight() * baseScale - dp(20);
+    float left = (root.getWidth() - stack.getWidth()) * 0.5f + stack.getTranslationX() + stack.getWidth() * (1f + baseScale) * 0.5f - dp(20);
+    float top = (root.getHeight() - stack.getHeight()) * 0.5f + stack.getTranslationY() + stack.getHeight() * (1f + baseScale) * 0.5f - dp(20);
     resizeArc.setX(left); resizeArc.setY(top);
   }
 
