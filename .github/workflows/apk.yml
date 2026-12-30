@@ -40,8 +40,8 @@ jobs:
           set -euo pipefail
           cd app/src/main/assets
           curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/dikhololo_night_4k.jpg' -o dikhololo_night.jpg
-          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/sabie_tent_4k.jpg' -o sabie_tent.jpg
-          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/4k/misty_pines_4k.jpg' -o misty_pines.jpg
+          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/sabie_tent_8k.jpg' -o sabie_tent.jpg
+          curl --fail --location --retry 3 'https://dl.polyhaven.org/file/ph-assets/HDRIs/jpg/8k/misty_pines_8k.jpg' -o misty_pines.jpg
           python -m pip install --quiet Pillow
           python - <<'PY'
           from PIL import Image
@@ -49,9 +49,15 @@ jobs:
           for name in ('dikhololo_night', 'sabie_tent', 'misty_pines'):
               path = name + '.jpg'
               with Image.open(path) as im:
-                  if im.format != 'JPEG' or im.size != (4096, 2048):
+                  if im.format != 'JPEG' or im.size not in ((4096, 2048), (8192, 4096)):
                       raise SystemExit(f'Invalid Poly Haven panorama {path}: {im.format} {im.size}')
                   im.verify()
+                  if im.size == (8192, 4096):
+                      im = Image.open(path).convert('RGB').resize((4096, 2048), Image.Resampling.LANCZOS)
+                      im.save(path, 'JPEG', quality=92, optimize=True)
+              with Image.open(path) as check:
+                  if check.size != (4096, 2048) or check.format != 'JPEG':
+                      raise SystemExit(f'Invalid final panorama {path}: {check.format} {check.size}')
               digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
               print(f'{path}: 4096x2048 JPEG, {os.path.getsize(path)} bytes, sha256={digest}')
           PY
