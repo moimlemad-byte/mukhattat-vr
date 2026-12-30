@@ -315,6 +315,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
     settingsScroll.setClipToPadding(false);
     settingsScroll.setBackground(createRoundedBox(0xf20a2038, 0xff35c8ef, 16));
+    settingsScroll.setClipToOutline(true);
+    settingsPanel.setBackgroundColor(0x00000000);
+    settingsPanel.setElevation(0f);
     settingsScroll.addView(settingsPanel, new ScrollView.LayoutParams(-1, -2));
     sp.height = Math.max(dp(220), Math.min(dp(520), dm.heightPixels - dp(36)));
     root.addView(settingsScroll, sp);
@@ -481,6 +484,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       Bitmap bitmap = null;
       try {
         bitmap = decodePanorama(initialName, maxTextureSize);
+        if (!initialName.equals(selectedEnvironment)) { bitmap.recycle(); return; }
         renderer.setPanorama(bitmap);
         bitmap = null;
       } catch (Exception e) {
@@ -493,6 +497,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private void selectEnvironment(String name) {
     if (!isKnownEnvironment(name) || name.equals(selectedEnvironment)) return;
+    if (!renderer.isTextureLimitReady()) { gl.postDelayed(() -> selectEnvironment(name), 250L); return; }
     selectedEnvironment = name;
     prefs.edit().putString("environment", name).apply();
     status.setText(environmentTitle(name) + " • جارٍ التحميل"); loading.setVisibility(View.VISIBLE);
@@ -502,6 +507,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       Bitmap bitmap = null;
       try {
         bitmap = decodePanorama(name, maxSize);
+        if (!name.equals(selectedEnvironment)) { bitmap.recycle(); return; }
         renderer.setPanorama(bitmap);
         bitmap = null;
       } catch (Exception e) {
@@ -702,6 +708,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
     private volatile int maxTextureSize = 4096;
+    private volatile boolean textureLimitReady = false;
     private final MainActivity host;
     private long fpsWindowStartNs = 0L;
     private int fpsFrames = 0;
@@ -767,6 +774,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(!hasRotation) hasRotation=true;
     }
     int getMaxTextureSize() { return Math.max(2048, maxTextureSize); }
+    boolean isTextureLimitReady() { return textureLimitReady; }
     void setStereo(boolean value) { stereo = value; }
     boolean isStereo() { return stereo; }
     void setIpd(int value) { ipdMm = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, value)); }
@@ -786,6 +794,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       int[] maxSize = new int[1];
       GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxSize, 0);
       maxTextureSize = maxSize[0] > 0 ? maxSize[0] : 4096;
+      textureLimitReady = true;
       final int detectedTextureLimit = maxTextureSize;
       host.runOnUiThread(() -> host.onGlContextReady(detectedTextureLimit));
       Log.i(TAG, "GL_MAX_TEXTURE_SIZE=" + maxTextureSize);
