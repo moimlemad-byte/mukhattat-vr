@@ -771,7 +771,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       "  gl_Position = uMvp * vec4(aPosition,1.0);" +
       "}";
     private static final String YOUTUBE_FRAG =
-      "#extension GL_OES_EGL_image_external : require\\n" +
+      "#extension GL_OES_EGL_image_external : require\n" +
       "precision mediump float;" +
       "varying vec2 vTex;" +
       "uniform samplerExternalOES uVideo;" +
@@ -933,17 +933,19 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
     synchronized float[] mapYoutubeTouch(float x,float y,int viewWidth,int viewHeight) {
       if(!youtubeVisible||viewWidth<=0||viewHeight<=0)return null;
-      Matrix.transposeM(inverse,0,current,0);
-      Matrix.multiplyMM(view,0,inverse,0,center,0);
-      Matrix.perspectiveM(eyeProj,0,75f,viewWidth/(float)viewHeight,0.1f,100f);
-      Matrix.multiplyMM(youtubeVp,0,eyeProj,0,view,0);
-      Matrix.multiplyMM(youtubeTemp,0,youtubeVp,0,youtubeModel,0);
-      if(!Matrix.invertM(youtubeInverseVp,0,youtubeTemp,0))return null;
+      float[] invCurrent=new float[16],viewNow=new float[16],projection=new float[16];
+      float[] vp=new float[16],modelViewProjection=new float[16],inverseMvp=new float[16];
+      Matrix.transposeM(invCurrent,0,current,0);
+      Matrix.multiplyMM(viewNow,0,invCurrent,0,center,0);
+      Matrix.perspectiveM(projection,0,75f,viewWidth/(float)viewHeight,0.1f,100f);
+      Matrix.multiplyMM(vp,0,projection,0,viewNow,0);
+      Matrix.multiplyMM(modelViewProjection,0,vp,0,youtubeModel,0);
+      if(!Matrix.invertM(inverseMvp,0,modelViewProjection,0))return null;
       float nx=(x/(float)viewWidth)*2f-1f, ny=1f-(y/(float)viewHeight)*2f;
       float[] near={nx,ny,-1f,1f},far={nx,ny,1f,1f};
       float[] a=new float[4],b=new float[4];
-      Matrix.multiplyMV(a,0,youtubeInverseVp,0,near,0);
-      Matrix.multiplyMV(b,0,youtubeInverseVp,0,far,0);
+      Matrix.multiplyMV(a,0,inverseMvp,0,near,0);
+      Matrix.multiplyMV(b,0,inverseMvp,0,far,0);
       if(Math.abs(a[3])<1e-6f||Math.abs(b[3])<1e-6f)return null;
       for(int i=0;i<3;i++){a[i]/=a[3];b[i]/=b[3];}
       float[] origin={youtubeModel[12],youtubeModel[13],youtubeModel[14]};
@@ -960,7 +962,6 @@ public class MainActivity extends Activity implements SensorEventListener {
       return new float[]{(localHit[0]+1f)*YoutubeVirtualDisplay.WIDTH*0.5f,
                          (1f-localHit[1])*YoutubeVirtualDisplay.HEIGHT*0.5f};
     }
-    boolean isStereo() { return stereo; }
     void setIpd(int value) { ipdMm = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, value)); }
     void setBarrelStrength(int value) { barrelStrength = Math.max(0, Math.min(100, value)); }
     synchronized void recenter() {
