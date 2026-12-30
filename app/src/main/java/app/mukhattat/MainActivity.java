@@ -738,7 +738,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   private void setGlassesMode(boolean enabled) {
-    if(enabled && youtubeWindowOpen) closeYoutubeWindow(false);
+    if(enabled && youtubeWindowOpen) closeYoutubeWindow(true);
     renderer.setStereo(enabled);
     if(status!=null)status.setVisibility(View.GONE);
     if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
@@ -807,6 +807,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   @Override protected void onResume() {
     super.onResume();
+    if (youtubeWebView != null) youtubeWebView.onResume();
     if (gl != null) gl.onResume();
     if (!touchControl && sensors != null && rotationSensor != null)
       sensors.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
@@ -814,6 +815,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   @Override protected void onPause() {
     if (sensors != null) sensors.unregisterListener(this);
+    if (youtubeWebView != null) youtubeWebView.onPause();
     if (gl != null) gl.onPause();
     super.onPause();
   }
