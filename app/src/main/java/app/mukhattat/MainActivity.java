@@ -57,7 +57,6 @@ public class MainActivity extends Activity implements SensorEventListener {
   private static final int IPD_MAX_MM = 74;
   private static final int IPD_DEFAULT_MM = 63;
   private static final int BARREL_DEFAULT_PCT = 45;
-  private static final long EXIT_HIDE_DELAY_MS = 3500L;
 
   private GLSurfaceView gl;
   private PanoramaRenderer renderer;
@@ -104,9 +103,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     renderer = new PanoramaRenderer(this);
     gl.setRenderer(renderer);
     gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
-    gl.setOnClickListener(v -> {
-      if (isGlassesMode()) showExitButtonTemporarily();
-    });
     root.addView(gl, new FrameLayout.LayoutParams(-1, -1));
 
     status = new TextView(this);
