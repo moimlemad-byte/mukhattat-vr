@@ -70,6 +70,8 @@ public class MainActivity extends Activity implements SensorEventListener {
   private TextView ipdLabel, distortionLabel;
   private LinearLayout opticsPanel, settingsPanel, toolRail, environmentItems;
   private ScrollView settingsScroll;
+  private FrameLayout settingsShell;
+  private LinearLayout settingsSections;
   private HorizontalScrollView environmentScroll;
   private FrameLayout environmentsPanel;
   private boolean invertHorizontal, invertVertical;
@@ -248,12 +250,39 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsScroll.setFillViewport(true);
     settingsScroll.setVerticalScrollBarEnabled(false);
     settingsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-    GradientDrawable settingsBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-      new int[]{0xff0b1b30,0xff080b12,0xff11101f});
-    settingsScroll.setBackground(settingsBg);
+    settingsScroll.setBackgroundColor(0x00000000);
     settingsScroll.addView(settingsPanel,new ScrollView.LayoutParams(-1,-1));
-    FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER);
-    root.addView(settingsScroll,sp);
+    settingsShell = new FrameLayout(this);
+    GradientDrawable shellBg = new GradientDrawable();
+    shellBg.setColor(0xE6171512); shellBg.setCornerRadius(dp(24));
+    settingsShell.setBackground(shellBg); settingsShell.setClipToOutline(true);
+    LinearLayout shellRow = new LinearLayout(this);
+    shellRow.setOrientation(LinearLayout.HORIZONTAL);
+    shellRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    shellRow.addView(settingsScroll,new LinearLayout.LayoutParams(0,-1,1f));
+    settingsSections = new LinearLayout(this);
+    settingsSections.setOrientation(LinearLayout.VERTICAL);
+    settingsSections.setPadding(dp(8),dp(12),dp(8),dp(12));
+    settingsSections.setBackgroundColor(0x171f1b17);
+    shellRow.addView(settingsSections,new LinearLayout.LayoutParams(dp(150),-1));
+    String[] sectionNames = {"العرض","النظارة","التحكم","الصوت"};
+    for(int si=0;si<sectionNames.length;si++){
+      final int section=si;
+      TextView item=stitchSectionButton(sectionNames[si],si==0);
+      LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,dp(52));
+      ilp.topMargin=dp(5); settingsSections.addView(item,ilp);
+      item.setOnClickListener(v->{
+        for(int n=0;n<settingsSections.getChildCount();n++) stitchSectionButtonStyle((TextView)settingsSections.getChildAt(n),n==section);
+        if(section==0) settingsScroll.smoothScrollTo(0,0);
+        else if(section==1) settingsScroll.smoothScrollTo(0,dp(430));
+        else if(section==2) settingsScroll.smoothScrollTo(0,dp(650));
+        else settingsScroll.smoothScrollTo(0,dp(900));
+      });
+    }
+    settingsShell.addView(shellRow,new FrameLayout.LayoutParams(-1,-1));
+    int shellWidth=(int)(dm.widthPixels*0.80f), shellHeight=(int)(dm.heightPixels*0.85f);
+    FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(shellWidth,shellHeight,Gravity.CENTER);
+    root.addView(settingsShell,sp);
 
     LinearLayout header=new LinearLayout(this);
     header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);
@@ -322,7 +351,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout.LayoutParams resetLp=new LinearLayout.LayoutParams(-1,dp(46));
     resetLp.topMargin=dp(14);settingsPanel.addView(reset,resetLp);
     reset.setOnClickListener(v->{
-      prefs.edit().clear().apply();
+      prefs.edit().remove("quality_mode").remove("display_rate").remove("appearance").remove("preferred_orientation").remove("touch_control").remove("invert_horizontal").remove("invert_vertical").remove("ipd").remove("barrel_strength").apply();
       preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
       setRequestedOrientation(preferredOrientation);
       setTouchControl(false);invertHorizontal=true;invertVertical=true;
@@ -368,7 +397,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,youtubeBtn};
     for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
     envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
-    setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);toolRail.setVisibility(show?View.GONE:View.VISIBLE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
+    setBtn.setOnClickListener(v->{boolean show=settingsShell.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsShell.setVisibility(show?View.VISIBLE:View.GONE);toolRail.setVisibility(show?View.GONE:View.VISIBLE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
     recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
     vrBtn.setOnClickListener(v->setGlassesMode(true));
     youtubeWindow = new YouTubeFloatingWindow(this, root, () -> {
@@ -413,6 +442,8 @@ public class MainActivity extends Activity implements SensorEventListener {
 
 
 
+  private TextView stitchSectionButton(String label,boolean selected){TextView t=new TextView(this);t.setText(label);t.setGravity(Gravity.CENTER);t.setTextSize(14);t.setTypeface(null,android.graphics.Typeface.BOLD);stitchSectionButtonStyle(t,selected);return t;}
+  private void stitchSectionButtonStyle(TextView t,boolean selected){t.setTextColor(selected?0xff171512:0xffe8e4dc);GradientDrawable d=new GradientDrawable();d.setColor(selected?0xfff2b84b:0x00000000);d.setCornerRadius(dp(14));t.setBackground(d);}
   private GradientDrawable stitchSurfaceBackground(int radius,int fill,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(fill);d.setCornerRadius(radius);d.setStroke(dp(1),stroke);return d;}
   private void showOrientationDialog(){
     final String[] labels={"طولي","عرضي"};
