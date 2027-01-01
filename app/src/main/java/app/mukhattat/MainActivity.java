@@ -240,134 +240,129 @@ public class MainActivity extends Activity implements SensorEventListener {
     });
 
 
-    // Stitch _1 settings screen, recreated natively so it works offline.
+    // Main settings page: native Android layout matching the supplied RTL design.
     settingsPanel = new LinearLayout(this);
     settingsPanel.setOrientation(LinearLayout.VERTICAL);
-    settingsPanel.setPadding(dp(16),dp(16),dp(16),dp(16));
-    settingsPanel.setMinimumHeight(dm.heightPixels);
+    settingsPanel.setGravity(Gravity.CENTER_HORIZONTAL);
+    settingsPanel.setPadding(dp(16),dp(16),dp(16),dp(18));
+    settingsPanel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    settingsPanel.setBackgroundColor(0xff050507);
+
     settingsScroll = new ScrollView(this);
     settingsScroll.setFillViewport(true);
     settingsScroll.setVerticalScrollBarEnabled(false);
     settingsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-    settingsScroll.setBackgroundColor(0x00000000);
-    settingsScroll.addView(settingsPanel,new ScrollView.LayoutParams(-1,-1));
+    settingsScroll.addView(settingsPanel,new ScrollView.LayoutParams(-1,-2));
+
     settingsShell = new FrameLayout(this);
-    GradientDrawable shellBg = new GradientDrawable();
-    shellBg.setColor(0xE6171512); shellBg.setCornerRadius(dp(24));
-    settingsShell.setBackground(shellBg); settingsShell.setClipToOutline(true);
-    LinearLayout shellRow = new LinearLayout(this);
-    shellRow.setOrientation(LinearLayout.HORIZONTAL);
-    shellRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-    shellRow.addView(settingsScroll,new LinearLayout.LayoutParams(0,-1,1f));
-    settingsSections = new LinearLayout(this);
-    settingsSections.setOrientation(LinearLayout.VERTICAL);
-    settingsSections.setPadding(dp(8),dp(12),dp(8),dp(12));
-    settingsSections.setBackgroundColor(0x171f1b17);
-    shellRow.addView(settingsSections,new LinearLayout.LayoutParams(dp(150),-1));
-    String[] sectionNames = {"العرض","النظارة","التحكم","الصوت"};
-    for(int si=0;si<sectionNames.length;si++){
-      final int section=si;
-      TextView item=stitchSectionButton(sectionNames[si],si==0);
-      LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,dp(52));
-      ilp.topMargin=dp(5); settingsSections.addView(item,ilp);
-      item.setOnClickListener(v->{
-        for(int n=0;n<settingsSections.getChildCount();n++) stitchSectionButtonStyle((TextView)settingsSections.getChildAt(n),n==section);
-        if(section==0) settingsScroll.smoothScrollTo(0,0);
-        else if(section==1) settingsScroll.smoothScrollTo(0,dp(430));
-        else if(section==2) settingsScroll.smoothScrollTo(0,dp(650));
-        else settingsScroll.smoothScrollTo(0,dp(900));
-      });
-    }
-    settingsShell.addView(shellRow,new FrameLayout.LayoutParams(-1,-1));
+    settingsShell.setBackgroundColor(0xff050507);
+    settingsShell.addView(settingsScroll,new FrameLayout.LayoutParams(-1,-1));
     settingsShell.setVisibility(View.GONE);
-    int shellWidth=(int)(dm.widthPixels*0.80f), shellHeight=(int)(dm.heightPixels*0.85f);
-    FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(shellWidth,shellHeight,Gravity.CENTER);
-    root.addView(settingsShell,sp);
+    root.addView(settingsShell,new FrameLayout.LayoutParams(-1,-1));
+
+    LinearLayout pageContent = new LinearLayout(this);
+    pageContent.setOrientation(LinearLayout.VERTICAL);
+    pageContent.setPadding(0,0,0,dp(12));
+    settingsPanel.addView(pageContent,new LinearLayout.LayoutParams(-1,-2));
 
     LinearLayout header=new LinearLayout(this);
     header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);
     header.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    TextView back=stitchIconButton("×");
+    TextView back=stitchIconButton("→");
     header.addView(back,new LinearLayout.LayoutParams(dp(40),dp(40)));
-    TextView heading=new TextView(this);heading.setText("الإعدادات");heading.setTextColor(0xfff5f7ff);heading.setTextSize(26);heading.setTypeface(null,android.graphics.Typeface.BOLD);
+    TextView heading=new TextView(this);heading.setText("الإعدادات");heading.setTextColor(0xfff4f5f7);heading.setTextSize(25);heading.setTypeface(null,android.graphics.Typeface.BOLD);
     LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,dp(48),1);hp.rightMargin=dp(10);header.addView(heading,hp);
-    TextView enter=stitchPrimaryButton("▣ دخول");
+    TextView enter=stitchPrimaryButton("دخول");
     header.addView(enter,new LinearLayout.LayoutParams(dp(82),dp(38)));
-    enter.setOnClickListener(v->setGlassesMode(true));
-    back.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);settingsShell.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.GONE);setToolbarSelection(null);});
-    settingsPanel.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
+    Runnable closeSettings=()->{settingsScroll.setVisibility(View.GONE);settingsShell.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.GONE);setToolbarSelection(null);};
+    enter.setOnClickListener(v->closeSettings.run());
+    back.setOnClickListener(v->closeSettings.run());
+    pageContent.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
-    TextView qualityHead=stitchSectionTitle("الجودة");
-    LinearLayout.LayoutParams qhp=new LinearLayout.LayoutParams(-1,dp(40));qhp.topMargin=dp(12);settingsPanel.addView(qualityHead,qhp);
+    TextView modulesTitle=stitchSectionTitle("الأقسام");
+    LinearLayout moduleHeading=new LinearLayout(this);moduleHeading.setGravity(Gravity.CENTER_VERTICAL);moduleHeading.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    moduleHeading.addView(modulesTitle,new LinearLayout.LayoutParams(0,dp(36),1));
+    TextView moduleCount=new TextView(this);moduleCount.setText("8 MODULES");moduleCount.setTextColor(0xffa5abb8);moduleCount.setTextSize(10);moduleCount.setTypeface(android.graphics.Typeface.MONOSPACE);moduleHeading.addView(moduleCount);
+    LinearLayout.LayoutParams mhp=new LinearLayout.LayoutParams(-1,dp(36));mhp.topMargin=dp(12);pageContent.addView(moduleHeading,mhp);
+
+    LinearLayout grid=new LinearLayout(this);grid.setOrientation(LinearLayout.VERTICAL);grid.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    pageContent.addView(grid,new LinearLayout.LayoutParams(-1,-2));
+    String[][] modules={{"▧","البيئات","مطر في الغابة"},{"⌖","التحكم",touchControl?"اللمس":"الجيروسكوب"},{"◉","النظارة","VR Shinecon"},{"▣","الشاشات","تلقائي"},{"♫","الصوت","%75"},{"♨","الحرارة والطاقة","معلومات الجهاز"},{"⌨","الاختصارات","مفعّلة"},{"▣","الجهاز",Build.MODEL}};
+    for(int row=0;row<4;row++){
+      LinearLayout line=new LinearLayout(this);line.setOrientation(LinearLayout.HORIZONTAL);line.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+      LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(-1,dp(76));if(row>0)lineLp.topMargin=dp(8);grid.addView(line,lineLp);
+      for(int col=0;col<2;col++){
+        int index=row*2+col;
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
+        card.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(0,-1,1f);if(col==1)cardLp.leftMargin=dp(8);line.addView(card,cardLp);
+        TextView glyph=new TextView(this);glyph.setText(modules[index][0]);glyph.setTextColor(0xffff914f);glyph.setTextSize(20);glyph.setGravity(Gravity.CENTER);
+        glyph.setBackground(stitchSurfaceBackground(dp(8),0xff202633,0xff262c3a));card.addView(glyph,new LinearLayout.LayoutParams(dp(34),dp(38)));
+        LinearLayout words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);words.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams wordsLp=new LinearLayout.LayoutParams(0,-2,1f);wordsLp.rightMargin=dp(8);card.addView(words,wordsLp);
+        TextView name=new TextView(this);name.setText(modules[index][1]);name.setTextColor(0xfff4f5f7);name.setTextSize(13);name.setTypeface(null,android.graphics.Typeface.BOLD);words.addView(name);
+        TextView sub=new TextView(this);sub.setText(modules[index][2]);sub.setTextColor(0xffa5abb8);sub.setTextSize(10);sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(sub);
+        card.setOnClickListener(v->{
+          switch(index){
+            case 0: settingsShell.setVisibility(View.GONE);settingsScroll.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.GONE);environmentsPanel.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);break;
+            case 1: showTouchControlDialog();break;
+            case 2: setGlassesMode(true);break;
+            case 3: showOrientationDialog();break;
+            case 4: showAudioSettingsDialog();break;
+            case 5: showDeviceInfoDialog(true);break;
+            case 6: showShortcutsDialog();break;
+            case 7: showDeviceInfoDialog(false);break;
+          }
+        });
+      }
+    }
+
+    LinearLayout quality=stitchCard();quality.setPadding(dp(14),dp(12),dp(14),dp(12));quality.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
+    LinearLayout.LayoutParams qualityLp=new LinearLayout.LayoutParams(-1,-2);qualityLp.topMargin=dp(14);pageContent.addView(quality,qualityLp);
+    LinearLayout qualityHeader=new LinearLayout(this);qualityHeader.setGravity(Gravity.CENTER_VERTICAL);qualityHeader.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    TextView qualityTitle=stitchRowTitle("الأداء والجودة","");qualityHeader.addView(qualityTitle,new LinearLayout.LayoutParams(0,dp(34),1));
+    TextView hz=new TextView(this);hz.setText(prefs.getInt("display_rate",90)+" HZ");hz.setTextColor(0xffff914f);hz.setTextSize(11);hz.setTypeface(android.graphics.Typeface.MONOSPACE);qualityHeader.addView(hz);
+    quality.addView(qualityHeader);
     LinearLayout qualityTabs=new LinearLayout(this);qualityTabs.setOrientation(LinearLayout.HORIZONTAL);qualityTabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    String[] qLabels={"عالٍ","متوازن","موفّر"};String[] qKeys={"high","balanced","eco"};
+    String[] qLabels={"عالٍ","متوازن","موفّر"};String[] qKeys={"high","balanced","eco"};String[] qGlyphs={"◇","◴","♧"};
     String savedQuality=prefs.getString("quality_mode","high");
-    for(int i=0;i<3;i++){final int index=i;String[] qGlyphs={"◇","◴","♧"};TextView tab=stitchChoice(qGlyphs[i]+"\n"+qLabels[i],qKeys[i].equals(savedQuality),true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(72),1);if(i>0)lp.leftMargin=dp(8);qualityTabs.addView(tab,lp);tab.setOnClickListener(v->{for(int n=0;n<3;n++)stitchStyleChoice((TextView)qualityTabs.getChildAt(n),n==index,true);prefs.edit().putString("quality_mode",qKeys[index]).apply();});}
-    settingsPanel.addView(qualityTabs,new LinearLayout.LayoutParams(-1,dp(72)));
+    for(int i=0;i<3;i++){final int index=i;TextView tab=stitchChoice(qGlyphs[i]+"\n"+qLabels[i],qKeys[i].equals(savedQuality),true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(66),1);if(i>0)lp.leftMargin=dp(7);qualityTabs.addView(tab,lp);stitchStyleMainChoice(tab,qKeys[i].equals(savedQuality));tab.setOnClickListener(v->{for(int n=0;n<3;n++)stitchStyleMainChoice((TextView)qualityTabs.getChildAt(n),n==index);prefs.edit().putString("quality_mode",qKeys[index]).apply();});}
+    LinearLayout.LayoutParams tabsLp=new LinearLayout.LayoutParams(-1,dp(66));tabsLp.topMargin=dp(8);quality.addView(qualityTabs,tabsLp);
 
-    LinearLayout speedCard=stitchCard();LinearLayout.LayoutParams scp=stitchSectionParams();scp.topMargin=dp(14);settingsPanel.addView(speedCard,scp);
-    TextView speedHead=stitchRowTitle("سرعة العرض","Hz");speedCard.addView(speedHead,new LinearLayout.LayoutParams(-1,dp(34)));
+    View separator=new View(this);separator.setBackgroundColor(0x33262c3a);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(-1,dp(1));sepLp.topMargin=dp(12);quality.addView(separator,sepLp);
+    TextView rateTitle=stitchRowTitle("سرعة العرض","Hz");LinearLayout.LayoutParams rtLp=new LinearLayout.LayoutParams(-1,dp(34));rtLp.topMargin=dp(5);quality.addView(rateTitle,rtLp);
     LinearLayout rateChoices=new LinearLayout(this);rateChoices.setOrientation(LinearLayout.HORIZONTAL);rateChoices.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     String[] rates={"30","60","90","120","144"};int selectedRate=prefs.getInt("display_rate",90);
-    for(int i=0;i<rates.length;i++){final int rate=Integer.parseInt(rates[i]);TextView choice=stitchChoice(rates[i],rate==selectedRate,false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1);if(i>0)lp.leftMargin=dp(4);rateChoices.addView(choice,lp);choice.setOnClickListener(v->{for(int n=0;n<rateChoices.getChildCount();n++)stitchStyleChoice((TextView)rateChoices.getChildAt(n),rateChoices.getChildAt(n)==choice,false);prefs.edit().putInt("display_rate",rate).apply();});}
-    speedCard.addView(rateChoices,new LinearLayout.LayoutParams(-1,dp(42)));
-    TextView detailsToggle=stitchRowTitle("تفاصيل الجودة","⌄");detailsToggle.setGravity(Gravity.CENTER_VERTICAL|Gravity.CENTER_HORIZONTAL);speedCard.addView(detailsToggle,new LinearLayout.LayoutParams(-1,dp(42)));
-    LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);details.setVisibility(View.GONE);speedCard.addView(details,new LinearLayout.LayoutParams(-1,-2));
+    for(String rateText:rates){int rate=Integer.parseInt(rateText);TextView choice=stitchChoice(rateText,rate==selectedRate,false);stitchStyleMainChoice(choice,rate==selectedRate);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(38),1);if(rateChoices.getChildCount()>0)lp.leftMargin=dp(4);rateChoices.addView(choice,lp);choice.setOnClickListener(v->{for(int n=0;n<rateChoices.getChildCount();n++)stitchStyleMainChoice((TextView)rateChoices.getChildAt(n),rateChoices.getChildAt(n)==choice);prefs.edit().putInt("display_rate",rate).apply();hz.setText(rate+" HZ");});}
+    LinearLayout.LayoutParams ratesLp=new LinearLayout.LayoutParams(-1,dp(38));quality.addView(rateChoices,ratesLp);
+
+    TextView detailsToggle=stitchRowTitle("تفاصيل الجودة     ⌄","");detailsToggle.setGravity(Gravity.CENTER);LinearLayout.LayoutParams dtLp=new LinearLayout.LayoutParams(-1,dp(40));dtLp.topMargin=dp(4);quality.addView(detailsToggle,dtLp);
+    LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);details.setVisibility(View.GONE);quality.addView(details,new LinearLayout.LayoutParams(-1,-2));
     addComingSoonRow(details,"دقة الكاميرا  •  144 / 360 / 480 / 720 / 1080");
     addComingSoonRow(details,"سرعة الكاميرا  •  30 / 60");
     addComingSoonRow(details,"وضوح النوافذ  •  عادي / واضح / أوضح");
-    detailsToggle.setOnClickListener(v->{boolean show=details.getVisibility()!=View.VISIBLE;details.setVisibility(show?View.VISIBLE:View.GONE);detailsToggle.setText(show?"تفاصيل الجودة  ⌃":"تفاصيل الجودة  ⌄");});
+    detailsToggle.setOnClickListener(v->{boolean show=details.getVisibility()!=View.VISIBLE;details.setVisibility(show?View.VISIBLE:View.GONE);detailsToggle.setText(show?"تفاصيل الجودة     ⌃":"تفاصيل الجودة     ⌄");});
 
-    LinearLayout appearance=stitchCard();LinearLayout.LayoutParams ap=stitchSectionParams();ap.topMargin=dp(12);settingsPanel.addView(appearance,ap);
+    LinearLayout appearance=stitchCard();appearance.setPadding(dp(14),dp(8),dp(14),dp(8));appearance.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
+    LinearLayout.LayoutParams appearanceLp=new LinearLayout.LayoutParams(-1,dp(62));appearanceLp.topMargin=dp(12);pageContent.addView(appearance,appearanceLp);
     appearance.setOrientation(LinearLayout.HORIZONTAL);appearance.setGravity(Gravity.CENTER_VERTICAL);
-    TextView appearanceTitle=stitchRowTitle("المظهر","");appearance.addView(appearanceTitle,new LinearLayout.LayoutParams(0,dp(46),1));
+    TextView appearanceTitle=stitchRowTitle("المظهر","");appearance.addView(appearanceTitle,new LinearLayout.LayoutParams(0,dp(44),1));
     LinearLayout themeChoices=new LinearLayout(this);themeChoices.setOrientation(LinearLayout.HORIZONTAL);themeChoices.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     String[] themeLabels={"غامق","فاتح","تلقائي"};String[] themeKeys={"dark","light","auto"};String savedTheme=prefs.getString("appearance","dark");
-    for(int i=0;i<3;i++){final int index=i;TextView c=stitchChoice(themeLabels[i],themeKeys[i].equals(savedTheme),false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(58),dp(38));if(i>0)lp.leftMargin=dp(4);themeChoices.addView(c,lp);c.setOnClickListener(v->{for(int n=0;n<3;n++)stitchStyleChoice((TextView)themeChoices.getChildAt(n),n==index,false);prefs.edit().putString("appearance",themeKeys[index]).apply();});}
+    for(int i=0;i<3;i++){final int index=i;TextView c=stitchChoice(themeLabels[i],themeKeys[i].equals(savedTheme),false);stitchStyleMainChoice(c,themeKeys[i].equals(savedTheme));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(58),dp(36));if(i>0)lp.leftMargin=dp(4);themeChoices.addView(c,lp);c.setOnClickListener(v->{for(int n=0;n<3;n++)stitchStyleMainChoice((TextView)themeChoices.getChildAt(n),n==index);prefs.edit().putString("appearance",themeKeys[index]).apply();});}
     appearance.addView(themeChoices);
 
-    TextView moreHead=stitchSectionTitle("الإعدادات");LinearLayout.LayoutParams mhp=new LinearLayout.LayoutParams(-1,dp(42));mhp.topMargin=dp(10);settingsPanel.addView(moreHead,mhp);
-    LinearLayout navigation=stitchCard();navigation.setPadding(0,0,0,0);navigation.setClipToOutline(true);settingsPanel.addView(navigation,stitchSectionParams());
-    addStitchNavigationRow(navigation,"▧","البيئات","مطر في الغابة",()->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);});
-    addSettingsDivider(navigation);
-    addStitchNavigationRow(navigation,"⌖","التحكم",touchControl?"اللمس":"الجيروسكوب",()->{settingsScroll.setVisibility(View.GONE);});
-    addSettingsDivider(navigation);
-    addStitchNavigationRow(navigation,"◉","النظارة","VR Shinecon",()->{settingsScroll.setVisibility(View.GONE);setGlassesMode(true);});
-    addSettingsDivider(navigation);
-    addStitchNavigationRow(navigation,"▣","الشاشات","تلقائي",()->showOrientationDialog());
-    addSettingsDivider(navigation);
-    addStitchNavigationRow(navigation,"♫","الصوت","",()->{});
-    addSettingsDivider(navigation);
-    addStitchNavigationRow(navigation,"♨","الحرارة والبطارية","",()->{});
-    addSettingsDivider(navigation);
-    addStitchNavigationRow(navigation,"⌨","الاختصارات","",()->{});
-    addSettingsDivider(navigation);
-    addStitchNavigationRow(navigation,"▣","معلومات الجهاز","Android",()->{});
-
-    Button reset=makeToolButton("","أعد الإعدادات إلى الأصل");
-    reset.setText("↻  أعد الإعدادات إلى الأصل");
-    reset.setTextColor(0xffffb4ab);
-    reset.setBackground(stitchSurfaceBackground(dp(20),0xff1a202e,0xff384154));
-    LinearLayout.LayoutParams resetLp=new LinearLayout.LayoutParams(-1,dp(46));
-    resetLp.topMargin=dp(14);settingsPanel.addView(reset,resetLp);
-    reset.setOnClickListener(v->{
-      prefs.edit().remove("quality_mode").remove("display_rate").remove("appearance").remove("preferred_orientation").remove("touch_control").remove("invert_horizontal").remove("invert_vertical").remove("ipd").remove("barrel_strength").apply();
-      preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
-      setRequestedOrientation(preferredOrientation);
-      setTouchControl(false);invertHorizontal=true;invertVertical=true;
-      ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);
-      distortionSeek.setProgress(BARREL_DEFAULT_PCT);
-      recenterView();
-    });
-    TextView version=new TextView(this);version.setText("v2.16");version.setTextColor(0xffb6bac8);version.setTextSize(11);version.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,dp(28));vlp.topMargin=dp(4);settingsPanel.addView(version,vlp);
-    View footerSpacer=new View(this);
-    settingsPanel.addView(footerSpacer,new LinearLayout.LayoutParams(1,0,1));
+    TextView reset=stitchPrimaryButton("↻  أعد الإعدادات إلى الأصل");
+    reset.setTextColor(0xffffb4ab);reset.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
+    LinearLayout.LayoutParams resetLp=new LinearLayout.LayoutParams(-1,dp(48));resetLp.topMargin=dp(14);pageContent.addView(reset,resetLp);
+    reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("إعادة الإعدادات").setMessage("هل تريد إعادة جميع إعدادات التطبيق إلى قيمها الافتراضية؟").setNegativeButton("إلغاء",null).setPositiveButton("إعادة", (d,w)->{
+      prefs.edit().clear().apply();preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;setRequestedOrientation(preferredOrientation);touchControl=false;invertHorizontal=true;invertVertical=true;selectedEnvironment="forest_slope";renderer.setIpd(IPD_DEFAULT_MM);renderer.setBarrelStrength(BARREL_DEFAULT_PCT);ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);recenterView();openHomeSettings();
+    }).show());
+    TextView version=new TextView(this);version.setText("v2.19");version.setTextColor(0xffa5abb8);version.setTextSize(11);version.setGravity(Gravity.CENTER);version.setTypeface(android.graphics.Typeface.MONOSPACE);
+    LinearLayout.LayoutParams versionLp=new LinearLayout.LayoutParams(-1,dp(28));versionLp.topMargin=dp(4);pageContent.addView(version,versionLp);
     TextView done=stitchPrimaryButton("تم");
-    LinearLayout.LayoutParams doneLp=new LinearLayout.LayoutParams(-1,dp(48));
-    doneLp.topMargin=dp(8);settingsPanel.addView(done,doneLp);
-    done.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);settingsShell.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.GONE);setToolbarSelection(null);});
-
+    LinearLayout.LayoutParams doneLp=new LinearLayout.LayoutParams(-1,dp(48));doneLp.topMargin=dp(8);pageContent.addView(done,doneLp);
+    done.setOnClickListener(v->closeSettings.run());
 
     environmentsPanel=new FrameLayout(this); environmentsPanel.setBackground(createGlassPanel(32));
     environmentsPanel.setPadding(dp(22),dp(14),dp(22),dp(14)); environmentsPanel.setClipToOutline(true);
@@ -870,6 +865,30 @@ public class MainActivity extends Activity implements SensorEventListener {
     v.setGravity(Gravity.CENTER);v.setTextColor(primary?0xffffffff:0xfff4f5f7);
     v.setBackground(homeSurface(primary?0xffb45309:0xff10131a,dp(30),primary?0xffb45309:0xff262c3a));
     return v;
+  }
+
+  private void stitchStyleMainChoice(TextView t,boolean selected){GradientDrawable d=new GradientDrawable();d.setColor(selected?0xffb45309:0xff171b24);d.setCornerRadius(dp(6));if(!selected)d.setStroke(dp(1),0xff262c3a);t.setBackground(d);t.setTextColor(selected?0xffffffff:0xffa5abb8);}
+
+  private void showTouchControlDialog(){
+    String[] labels={"اللمس","الجيروسكوب"};
+    new AlertDialog.Builder(this).setTitle("طريقة التحكم").setSingleChoiceItems(labels,touchControl?0:1,(dialog,which)->{setTouchControl(which==0);dialog.dismiss();openHomeSettings();}).setNegativeButton("إلغاء",null).show();
+  }
+  private void showAudioSettingsDialog(){
+    android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+    int max=audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), current=audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+    LinearLayout box=new LinearLayout(this);box.setPadding(dp(20),dp(12),dp(20),dp(8));box.setOrientation(LinearLayout.VERTICAL);
+    TextView label=new TextView(this);label.setText("مستوى صوت الوسائط: "+Math.round(current*100f/Math.max(1,max))+"%");label.setTextColor(0xfff4f5f7);box.addView(label);
+    SeekBar seek=new SeekBar(this);seek.setMax(max);seek.setProgress(current);box.addView(seek);
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("الصوت").setView(box).setPositiveButton("تم",null).create();
+    seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean u){audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,p,0);label.setText("مستوى صوت الوسائط: "+Math.round(p*100f/Math.max(1,max))+"%");}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+    dialog.show();
+  }
+  private void showDeviceInfoDialog(boolean thermal){
+    String details=thermal?"مراقبة حرارة الجهاز والطاقة التفصيلية غير متاحة في هذه النسخة.\nيمكن عرض مستوى البطارية من شريط النظام.":"الجهاز: "+Build.MANUFACTURER+" "+Build.MODEL+"\nإصدار Android: "+Build.VERSION.RELEASE+"\nSDK: "+Build.VERSION.SDK_INT;
+    new AlertDialog.Builder(this).setTitle(thermal?"الحرارة والطاقة":"معلومات الجهاز").setMessage(details).setPositiveButton("حسنًا",null).show();
+  }
+  private void showShortcutsDialog(){
+    new AlertDialog.Builder(this).setTitle("الاختصارات").setMessage("إعادة توسيط المشهد: زر إعادة التوسيط.\nإظهار الأدوات: الشريط الجانبي.\nالخروج من وضع النظارة: الضغط المطوّل على المشهد أو زر الرجوع.").setPositiveButton("حسنًا",null).show();
   }
 
   private void openHomeSettings() {
