@@ -923,13 +923,16 @@ public class MainActivity extends Activity implements SensorEventListener {
     Switch sw = new Switch(this); sw.setText(title); sw.setTextColor(0xfff4f5f7);
     sw.setTextSize(14); sw.setPadding(dp(4),dp(8),dp(4),dp(8));
     sw.setChecked(prefs.getBoolean(key,def));
-    sw.setOnCheckedChangeListener((b,checked)->{prefs.edit().putBoolean(key,checked).apply();if("gyro_enabled".equals(key)){if(sensors!=null)sensors.unregisterListener(this);if(checked&&!touchControl&&sensors!=null&&rotationSensor!=null&&gl!=null&&gl.isShown())sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);}});
+    boolean implemented="gyro_enabled".equals(key);
+    if(!implemented){sw.setEnabled(false);sw.setAlpha(0.42f);sw.setText(title+" · قريبًا");}
+    sw.setOnCheckedChangeListener((button,checked)->{prefs.edit().putBoolean(key,checked).apply();if("gyro_enabled".equals(key)){if(sensors!=null)sensors.unregisterListener(this);if(checked&&!touchControl&&sensors!=null&&rotationSensor!=null&&gl!=null&&gl.isShown())sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);}});
     box.addView(sw,new LinearLayout.LayoutParams(-1,dp(54)));
   }
   private void settingsSlider(LinearLayout box, String title, String key, int def, int max, String suffix) {
-    TextView label=settingsText(title+" · "+prefs.getInt(key,def)+suffix); box.addView(label);
+    boolean implemented="barrel_strength".equals(key)||"master_volume".equals(key);
+    TextView label=settingsText(title+" · "+(implemented?prefs.getInt(key,def)+suffix:"قريبًا")); box.addView(label);
     SeekBar seek=new SeekBar(this); seek.setMax(max); seek.setProgress(Math.max(0,Math.min(max,prefs.getInt(key,def))));
-    tintSeekBarNeutral(seek); box.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
+    tintSeekBarNeutral(seek); seek.setEnabled(implemented); if(!implemented)seek.setAlpha(0.35f); box.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
     seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
       public void onProgressChanged(SeekBar b,int value,boolean user){label.setText(title+" · "+value+suffix);if(user){prefs.edit().putInt(key,value).apply();if("barrel_strength".equals(key)&&renderer!=null)renderer.setBarrelStrength(value);if("master_volume".equals(key)){android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);int maxVolume=audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Math.round(value*maxVolume/100f),0);}}}
       public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
