@@ -71,6 +71,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private LinearLayout opticsPanel, settingsPanel, toolRail, environmentItems;
   private ScrollView settingsScroll;
   private FrameLayout settingsShell;
+  private FrameLayout homeScreen;
   private LinearLayout settingsSections;
   private HorizontalScrollView environmentScroll;
   private FrameLayout environmentsPanel;
@@ -90,7 +91,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
     prefs = getSharedPreferences("vr_settings", MODE_PRIVATE);
-    preferredOrientation = prefs.getInt("preferred_orientation", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    preferredOrientation = prefs.getInt("preferred_orientation", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     if (preferredOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT && preferredOrientation != ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) preferredOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
     setRequestedOrientation(preferredOrientation);
     touchControl = prefs.getBoolean("touch_control", false);
@@ -278,6 +279,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       });
     }
     settingsShell.addView(shellRow,new FrameLayout.LayoutParams(-1,-1));
+    settingsShell.setVisibility(View.GONE);
     int shellWidth=(int)(dm.widthPixels*0.80f), shellHeight=(int)(dm.heightPixels*0.85f);
     FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(shellWidth,shellHeight,Gravity.CENTER);
     root.addView(settingsShell,sp);
@@ -292,7 +294,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView enter=stitchPrimaryButton("▣ دخول");
     header.addView(enter,new LinearLayout.LayoutParams(dp(82),dp(38)));
     enter.setOnClickListener(v->setGlassesMode(true));
-    back.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);setToolbarSelection(null);});
+    back.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);settingsShell.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.GONE);setToolbarSelection(null);});
     settingsPanel.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
     TextView qualityHead=stitchSectionTitle("الجودة");
@@ -364,7 +366,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView done=stitchPrimaryButton("تم");
     LinearLayout.LayoutParams doneLp=new LinearLayout.LayoutParams(-1,dp(48));
     doneLp.topMargin=dp(8);settingsPanel.addView(done,doneLp);
-    done.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);setToolbarSelection(null);});
+    done.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);settingsShell.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.GONE);setToolbarSelection(null);});
 
 
     environmentsPanel=new FrameLayout(this); environmentsPanel.setBackground(createGlassPanel(32));
@@ -395,7 +397,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,youtubeBtn};
     for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
     envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
-    setBtn.setOnClickListener(v->{boolean show=settingsShell.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsShell.setVisibility(show?View.VISIBLE:View.GONE);toolRail.setVisibility(show?View.GONE:View.VISIBLE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
+    setBtn.setOnClickListener(v->{boolean show=settingsShell.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.GONE);settingsShell.setVisibility(show?View.VISIBLE:View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);toolRail.setVisibility(show?View.GONE:View.VISIBLE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
     recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
     vrBtn.setOnClickListener(v->setGlassesMode(true));
     youtubeWindow = new YouTubeFloatingWindow(this, root, () -> {
@@ -422,7 +424,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         renderer.updateTouchRotation(touchYaw,touchPitch);return true;}
       return event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL;
     });
-        setContentView(root);
+        homeScreen=createHomeScreen();
+    root.addView(homeScreen,new FrameLayout.LayoutParams(-1,-1));
+    toolRail.setVisibility(View.GONE);
+    settingsShell.setVisibility(View.GONE);
+    setContentView(root);
     root.requestApplyInsets();
     status.postDelayed(() -> status.setVisibility(View.GONE), 3000L);
 
@@ -706,6 +712,145 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
+
+  private FrameLayout createHomeScreen() {
+    FrameLayout page = new FrameLayout(this);
+    page.setBackgroundColor(0xff050507);
+    GradientDrawable backdrop = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+      new int[]{0xff120d0a,0xff07080b,0xff050507});
+    page.setBackground(backdrop);
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(dp(18),dp(18),dp(18),dp(18));
+    content.setGravity(Gravity.CENTER_HORIZONTAL);
+    content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER);
+    cp.width = Math.min(getResources().getDisplayMetrics().widthPixels,dp(460));
+    page.addView(content,cp);
+
+    LinearLayout header = new LinearLayout(this);
+    header.setOrientation(LinearLayout.HORIZONTAL);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    TextView settings = homePill("⚙", "الإعدادات");
+    header.addView(settings,new LinearLayout.LayoutParams(dp(42),dp(42)));
+    settings.setOnClickListener(v->openHomeSettings());
+    TextView brand = new TextView(this);
+    brand.setText("◆  الواقع الافتراضي");
+    brand.setTextColor(0xfff4f5f7); brand.setTextSize(16);
+    brand.setGravity(Gravity.CENTER);
+    header.addView(brand,new LinearLayout.LayoutParams(0,dp(42),1));
+    TextView version = new TextView(this);
+    version.setText("v2.16"); version.setTextColor(0xffa5abb8); version.setTextSize(11);
+    version.setGravity(Gravity.CENTER);
+    version.setPadding(dp(12),dp(7),dp(12),dp(7));
+    version.setBackground(homeSurface(0xff10131a,dp(24),0xff262c3a));
+    header.addView(version,new LinearLayout.LayoutParams(-2,dp(36)));
+    content.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
+
+    View spacerTop = new View(this);
+    content.addView(spacerTop,new LinearLayout.LayoutParams(1,0,1f));
+
+    FrameLayout optical = new FrameLayout(this);
+    GradientDrawable aura = new GradientDrawable();
+    aura.setShape(GradientDrawable.OVAL);
+    aura.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+    aura.setGradientRadius(dp(118));
+    aura.setColors(new int[]{0x55f59e0b,0x22491507,0x00050507});
+    optical.setBackground(aura);
+    LinearLayout lens = new LinearLayout(this);
+    lens.setGravity(Gravity.CENTER);
+    lens.setOrientation(LinearLayout.VERTICAL);
+    GradientDrawable lensBg = new GradientDrawable();
+    lensBg.setShape(GradientDrawable.OVAL);
+    lensBg.setColor(0xff10131a);
+    lensBg.setStroke(dp(1),0xff6e7585);
+    lens.setBackground(lensBg);
+    TextView vrIcon = new TextView(this);
+    vrIcon.setText("◉"); vrIcon.setTextColor(0xffff914f); vrIcon.setTextSize(54);
+    vrIcon.setGravity(Gravity.CENTER);
+    lens.addView(vrIcon,new LinearLayout.LayoutParams(-1,dp(104)));
+    TextView ready = new TextView(this);
+    ready.setText("READY  ·  90 Hz"); ready.setTextColor(0xfff4f5f7); ready.setTextSize(11);
+    ready.setGravity(Gravity.CENTER);
+    lens.addView(ready);
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(176),dp(176),Gravity.CENTER);
+    optical.addView(lens,lp);
+    LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(208),dp(208));
+    op.bottomMargin=dp(20);
+    content.addView(optical,op);
+
+    TextView title = new TextView(this);
+    title.setText("جاهز للدخول إلى الواقع الافتراضي");
+    title.setTextColor(0xfff4f5f7); title.setTextSize(25);
+    title.setTypeface(null,android.graphics.Typeface.BOLD);
+    title.setGravity(Gravity.CENTER); title.setLineSpacing(dp(3),1f);
+    content.addView(title,new LinearLayout.LayoutParams(-1,-2));
+    TextView subtitle = new TextView(this);
+    subtitle.setText("ضع الهاتف داخل النظارة واضغط دخول لبدء العرض المجسم والتحكم الكامل.");
+    subtitle.setTextColor(0xffa5abb8); subtitle.setTextSize(14);
+    subtitle.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams subp=new LinearLayout.LayoutParams(-1,-2);
+    subp.topMargin=dp(10);subp.leftMargin=dp(12);subp.rightMargin=dp(12);
+    content.addView(subtitle,subp);
+
+    LinearLayout telemetry = new LinearLayout(this);
+    telemetry.setOrientation(LinearLayout.HORIZONTAL);
+    telemetry.setGravity(Gravity.CENTER);
+    telemetry.setBackground(homeSurface(0xff10131a,dp(8),0xff262c3a));
+    String[] labels={"النظارة","البيئة","السرعة"};
+    String[] values={"VR Shinecon",currentEnvironmentTitle(),"90 Hz"};
+    for(int i=0;i<3;i++){
+      LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);
+      cell.setGravity(Gravity.CENTER);cell.setPadding(dp(5),dp(12),dp(5),dp(12));
+      TextView l=new TextView(this);l.setText(labels[i]);l.setTextColor(0xffa5abb8);l.setTextSize(11);l.setGravity(Gravity.CENTER);
+      TextView val=new TextView(this);val.setText(values[i]);val.setTextColor(i==2?0xffff914f:0xfff4f5f7);val.setTextSize(11);val.setGravity(Gravity.CENTER);
+      cell.addView(l);cell.addView(val);
+      telemetry.addView(cell,new LinearLayout.LayoutParams(0,-2,1f));
+      if(i<2){View line=new View(this);line.setBackgroundColor(0xff262c3a);telemetry.addView(line,new LinearLayout.LayoutParams(dp(1),dp(42)));}
+    }
+    LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);
+    tlp.topMargin=dp(24);content.addView(telemetry,tlp);
+
+    View spacerBottom = new View(this);
+    content.addView(spacerBottom,new LinearLayout.LayoutParams(1,0,1f));
+    TextView enter = homeAction("▶   دخول",true);
+    content.addView(enter,new LinearLayout.LayoutParams(-1,dp(56)));
+    enter.setOnClickListener(v->setGlassesMode(true));
+    TextView quick = homeAction("☷   تعديل الإعدادات قبل الدخول",false);
+    LinearLayout.LayoutParams qlp=new LinearLayout.LayoutParams(-1,dp(50));qlp.topMargin=dp(10);
+    content.addView(quick,qlp);
+    quick.setOnClickListener(v->openHomeSettings());
+    return page;
+  }
+
+  private GradientDrawable homeSurface(int color,int radius,int stroke) {
+    GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);
+    d.setStroke(dp(1),stroke);return d;
+  }
+
+  private TextView homePill(String glyph,String description) {
+    TextView v=new TextView(this);v.setText(glyph);v.setTextColor(0xfff4f5f7);v.setTextSize(19);
+    v.setGravity(Gravity.CENTER);v.setContentDescription(description);
+    v.setBackground(homeSurface(0xff10131a,dp(30),0xff262c3a));return v;
+  }
+
+  private TextView homeAction(String label,boolean primary) {
+    TextView v=new TextView(this);v.setText(label);v.setTextSize(16);v.setTypeface(null,android.graphics.Typeface.BOLD);
+    v.setGravity(Gravity.CENTER);v.setTextColor(primary?0xffffffff:0xfff4f5f7);
+    v.setBackground(homeSurface(primary?0xffb45309:0xff10131a,dp(30),primary?0xffb45309:0xff262c3a));
+    return v;
+  }
+
+  private void openHomeSettings() {
+    if(homeScreen!=null)homeScreen.setVisibility(View.GONE);
+    if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
+    if(settingsShell!=null)settingsShell.setVisibility(View.VISIBLE);
+    if(settingsScroll!=null){settingsScroll.setVisibility(View.VISIBLE);settingsScroll.post(()->settingsScroll.scrollTo(0,0));}
+    if(toolRail!=null)toolRail.setVisibility(View.GONE);
+    setToolbarSelection(null);
+  }
+
   private void setGlassesMode(boolean enabled) {
     if (enabled) {
       preferredOrientation = prefs.getInt("preferred_orientation", preferredOrientation);
@@ -721,7 +866,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
     if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
     if(eyeDivider!=null)eyeDivider.setVisibility(View.GONE);
-    if(!enabled&&toolbarButtons!=null)setToolbarSelection(toolbarButtons[0]);
+    if(homeScreen!=null)homeScreen.setVisibility(enabled?View.GONE:View.VISIBLE);
+    if(settingsShell!=null)settingsShell.setVisibility(View.GONE);
+    if(!enabled&&toolRail!=null)toolRail.setVisibility(View.GONE);
+    if(!enabled&&toolbarButtons!=null)setToolbarSelection(null);
   }
   private boolean isGlassesMode() { return renderer != null && renderer.isStereo(); }
 
