@@ -76,6 +76,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private HorizontalScrollView environmentScroll;
   private FrameLayout environmentsPanel;
   private boolean environmentOpenedFromSettings = false;
+  private TextView orientationSummary;
   private boolean invertHorizontal, invertVertical;
   private LinearLayout[] toolbarButtons;
   private volatile boolean panoramaLoadStarted = false;
@@ -353,6 +354,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     for(int i=0;i<3;i++){final int index=i;TextView c=stitchChoice(themeLabels[i],themeKeys[i].equals(savedTheme),false);stitchStyleMainChoice(c,themeKeys[i].equals(savedTheme));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(58),dp(36));if(i>0)lp.leftMargin=dp(4);themeChoices.addView(c,lp);c.setEnabled(false);c.setAlpha(0.42f);c.setOnClickListener(v->{for(int n=0;n<3;n++)stitchStyleMainChoice((TextView)themeChoices.getChildAt(n),n==index);prefs.edit().putString("appearance",themeKeys[index]).apply();});}
     appearance.addView(themeChoices);
 
+    orientationSummary=settingsText("اتجاه الشاشة · "+(preferredOrientation==ActivityInfo.SCREEN_ORIENTATION_PORTRAIT?"طولي":"عرضي"));
+    orientationSummary.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
+    orientationSummary.setPadding(dp(14),dp(8),dp(14),dp(8));
+    LinearLayout.LayoutParams orientationLp=new LinearLayout.LayoutParams(-1,dp(48));orientationLp.topMargin=dp(10);pageContent.addView(orientationSummary,orientationLp);
+    orientationSummary.setOnClickListener(v->showOrientationDialog());
+
     TextView reset=stitchPrimaryButton("↻  أعد الإعدادات إلى الأصل");
     reset.setTextColor(0xffffb4ab);reset.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
     LinearLayout.LayoutParams resetLp=new LinearLayout.LayoutParams(-1,dp(48));resetLp.topMargin=dp(14);pageContent.addView(reset,resetLp);
@@ -452,6 +459,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       preferredOrientation=which==0?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
       prefs.edit().putInt("preferred_orientation",preferredOrientation).apply();
       setRequestedOrientation(preferredOrientation);
+      if(orientationSummary!=null)orientationSummary.setText("اتجاه الشاشة · "+(preferredOrientation==ActivityInfo.SCREEN_ORIENTATION_PORTRAIT?"طولي":"عرضي"));
       dialog.dismiss();
     }).setNegativeButton("إلغاء",null).show();
   }
