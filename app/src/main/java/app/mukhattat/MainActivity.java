@@ -268,6 +268,19 @@ public class MainActivity extends Activity implements SensorEventListener {
       ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);renderer.recenter();controlTool.setText("التحكم: الجيروسكوب");});
     settingsPanel.addView(reset,new LinearLayout.LayoutParams(-1,dp(46)));
 
+    TextView upcomingTitle=new TextView(this);
+    upcomingTitle.setText("خيارات قيد التطوير");
+    upcomingTitle.setTextColor(0xffd9d4c9); upcomingTitle.setTextSize(13);
+    upcomingTitle.setPadding(0,dp(14),0,dp(6));
+    settingsPanel.addView(upcomingTitle,new LinearLayout.LayoutParams(-1,-2));
+    addComingSoonRow(settingsPanel,"جودة العرض");
+    addComingSoonRow(settingsPanel,"معدل الإطارات 30 / 60");
+    addComingSoonRow(settingsPanel,"المظهر والسمات");
+    addComingSoonRow(settingsPanel,"مستوى صوت يوتيوب");
+    addComingSoonRow(settingsPanel,"الاختصارات");
+    addComingSoonRow(settingsPanel,"معلومات الجهاز");
+    addComingSoonRow(settingsPanel,"الحرارة والبطارية");
+
     environmentsPanel=new FrameLayout(this); environmentsPanel.setBackground(createGlassPanel(32));
     environmentsPanel.setPadding(dp(22),dp(14),dp(22),dp(14)); environmentsPanel.setClipToOutline(true);
     environmentScroll=new HorizontalScrollView(this); environmentScroll.setHorizontalScrollBarEnabled(false);
@@ -340,6 +353,34 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
 
+
+  private void addComingSoonRow(LinearLayout parent, String label) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(12), 0, dp(12), 0);
+    row.setBackground(createRoundedBox(0x22ffffff, 0x22ffffff, 12));
+    row.setAlpha(0.4f);
+    row.setEnabled(false);
+    row.setClickable(false);
+    row.setFocusable(false);
+    TextView name = new TextView(this);
+    name.setText(label);
+    name.setTextColor(0xffffffff);
+    name.setTextSize(14);
+    row.addView(name, new LinearLayout.LayoutParams(0, -1, 1f));
+    TextView soon = new TextView(this);
+    soon.setText("قريبًا");
+    soon.setTextColor(0xfff2b84b);
+    soon.setTextSize(11);
+    soon.setGravity(Gravity.CENTER);
+    soon.setPadding(dp(9), dp(4), dp(9), dp(4));
+    soon.setBackground(createRoundedBox(0x22f2b84b, 0x44f2b84b, 10));
+    row.addView(soon, new LinearLayout.LayoutParams(-2, -2));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
+    lp.bottomMargin = dp(6);
+    parent.addView(row, lp);
+  }
 
   private GradientDrawable createGlassPanel(float radius) {
     GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xB51C1C1E,0xA61C1C1E,0x991C1C1E});
