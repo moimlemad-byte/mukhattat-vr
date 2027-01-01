@@ -265,7 +265,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView enter=stitchPrimaryButton("▣ دخول");
     header.addView(enter,new LinearLayout.LayoutParams(dp(82),dp(38)));
     enter.setOnClickListener(v->setGlassesMode(true));
-    back.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);setToolbarSelection(null);});
+    back.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);setToolbarSelection(null);});
     settingsPanel.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
     TextView qualityHead=stitchSectionTitle("الجودة");
@@ -299,7 +299,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     TextView moreHead=stitchSectionTitle("الإعدادات");LinearLayout.LayoutParams mhp=new LinearLayout.LayoutParams(-1,dp(42));mhp.topMargin=dp(10);settingsPanel.addView(moreHead,mhp);
     LinearLayout navigation=stitchCard();navigation.setPadding(0,0,0,0);navigation.setClipToOutline(true);settingsPanel.addView(navigation,stitchSectionParams());
-    addStitchNavigationRow(navigation,"▧","البيئات","مطر في الغابة",()->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.VISIBLE);});
+    addStitchNavigationRow(navigation,"▧","البيئات","مطر في الغابة",()->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);});
     addSettingsDivider(navigation);
     addStitchNavigationRow(navigation,"⌖","التحكم",touchControl?"اللمس":"الجيروسكوب",()->{settingsScroll.setVisibility(View.GONE);});
     addSettingsDivider(navigation);
@@ -337,7 +337,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView done=stitchPrimaryButton("تم");
     LinearLayout.LayoutParams doneLp=new LinearLayout.LayoutParams(-1,dp(48));
     doneLp.topMargin=dp(8);settingsPanel.addView(done,doneLp);
-    done.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);setToolbarSelection(null);});
+    done.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);setToolbarSelection(null);});
 
 
     environmentsPanel=new FrameLayout(this); environmentsPanel.setBackground(createGlassPanel(32));
@@ -368,7 +368,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,youtubeBtn};
     for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
     envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
-    setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
+    setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);toolRail.setVisibility(show?View.GONE:View.VISIBLE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
     recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
     vrBtn.setOnClickListener(v->setGlassesMode(true));
     youtubeWindow = new YouTubeFloatingWindow(this, root, () -> {
