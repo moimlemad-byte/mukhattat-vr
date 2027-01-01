@@ -225,7 +225,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       status.setLayoutParams(tp);
 
       FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) settingsScroll.getLayoutParams();
-      pp.topMargin = safeTop + dp(8); pp.bottomMargin = safeBottom + dp(112);
+      pp.topMargin = safeTop; pp.bottomMargin = safeBottom;
       settingsScroll.setLayoutParams(pp);
       if (environmentsPanel != null) {
         FrameLayout.LayoutParams ep = (FrameLayout.LayoutParams) environmentsPanel.getLayoutParams();
@@ -235,51 +235,148 @@ public class MainActivity extends Activity implements SensorEventListener {
     });
 
 
+    // New native settings workspace: category rail on the right, scrollable content on the left.
     settingsPanel = new LinearLayout(this);
-    settingsPanel.setOrientation(LinearLayout.VERTICAL);
-    settingsPanel.setPadding(dp(22), dp(18), dp(22), dp(18));
+    settingsPanel.setOrientation(LinearLayout.HORIZONTAL);
+    settingsPanel.setPadding(dp(12), dp(12), dp(12), dp(12));
     settingsScroll = new ScrollView(this);
-    settingsScroll.setFillViewport(false); settingsScroll.setVerticalScrollBarEnabled(false);
-    settingsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-    settingsScroll.setBackground(createGlassPanel(24)); settingsScroll.setClipToOutline(true);
-    settingsScroll.addView(settingsPanel, new ScrollView.LayoutParams(-1, -2));
-    FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Math.min(dp(390), dm.widthPixels-dp(32)),
-      Math.max(dp(240), Math.min(dp(520), dm.heightPixels-dp(150))), Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-    sp.bottomMargin=dp(112); root.addView(settingsScroll,sp);
-    TextView st=new TextView(this); st.setText("الإعدادات"); st.setTextColor(0xffffffff); st.setTextSize(18);
-    settingsPanel.addView(st,new LinearLayout.LayoutParams(-1,dp(38)));
-    Button controlTool=makeToolButton("","تبديل طريقة التحكم");
-    controlTool.setText(touchControl?"التحكم: لمس الشاشة":"التحكم: الجيروسكوب");
-    controlTool.setOnClickListener(v->{setTouchControl(!touchControl);controlTool.setText(touchControl?"التحكم: لمس الشاشة":"التحكم: الجيروسكوب");});
-    settingsPanel.addView(controlTool,new LinearLayout.LayoutParams(-1,dp(46)));
-    Switch invX=new Switch(this); invX.setText("عكس الأفقي"); invX.setTextColor(-1); invX.setTextSize(14);
-    invX.setThumbTintList(ColorStateList.valueOf(0xffeeeeee)); invX.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
-    invX.setChecked(invertHorizontal); invX.setOnCheckedChangeListener((v,on)->{invertHorizontal=on;prefs.edit().putBoolean("invert_horizontal",on).apply();});
-    settingsPanel.addView(invX,new LinearLayout.LayoutParams(-1,dp(48)));
-    Switch invY=new Switch(this); invY.setText("عكس الرأسي"); invY.setTextColor(-1); invY.setTextSize(14);
-    invY.setThumbTintList(ColorStateList.valueOf(0xffeeeeee)); invY.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
-    invY.setChecked(invertVertical); invY.setOnCheckedChangeListener((v,on)->{invertVertical=on;prefs.edit().putBoolean("invert_vertical",on).apply();});
-    settingsPanel.addView(invY,new LinearLayout.LayoutParams(-1,dp(48)));
-    TextView lens=new TextView(this); lens.setText("العدسات والمسافة"); lens.setTextColor(-1); lens.setTextSize(15);
-    lens.setPadding(0,dp(10),0,dp(6)); settingsPanel.addView(lens,new LinearLayout.LayoutParams(-1,-2));
-    settingsPanel.addView(opticsPanel,new LinearLayout.LayoutParams(-1,-2)); opticsPanel.setVisibility(View.VISIBLE);
-    Button reset=makeToolButton("","إعادة الضبط"); reset.setText("إعادة ضبط الإعدادات");
-    reset.setOnClickListener(v->{prefs.edit().clear().apply();setTouchControl(false);invX.setChecked(true);invY.setChecked(true);
-      ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);renderer.recenter();controlTool.setText("التحكم: الجيروسكوب");});
-    settingsPanel.addView(reset,new LinearLayout.LayoutParams(-1,dp(46)));
+    settingsScroll.setFillViewport(true); settingsScroll.setVerticalScrollBarEnabled(false);
+    settingsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    GradientDrawable settingsBg = new GradientDrawable();
+    settingsBg.setColor(0xE6171512); settingsBg.setCornerRadius(dp(24));
+    settingsScroll.setBackground(settingsBg); settingsScroll.setClipToOutline(true);
+    settingsScroll.addView(settingsPanel, new ScrollView.LayoutParams(-1, -1));
+    FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(
+      Math.max(dp(320), (int)(dm.widthPixels * 0.80f)),
+      Math.max(dp(260), (int)(dm.heightPixels * 0.85f)), Gravity.CENTER);
+    root.addView(settingsScroll, sp);
 
-    TextView upcomingTitle=new TextView(this);
-    upcomingTitle.setText("خيارات قيد التطوير");
-    upcomingTitle.setTextColor(0xffd9d4c9); upcomingTitle.setTextSize(13);
-    upcomingTitle.setPadding(0,dp(14),0,dp(6));
-    settingsPanel.addView(upcomingTitle,new LinearLayout.LayoutParams(-1,-2));
-    addComingSoonRow(settingsPanel,"جودة العرض");
-    addComingSoonRow(settingsPanel,"معدل الإطارات 30 / 60");
-    addComingSoonRow(settingsPanel,"المظهر والسمات");
-    addComingSoonRow(settingsPanel,"مستوى صوت يوتيوب");
-    addComingSoonRow(settingsPanel,"الاختصارات");
-    addComingSoonRow(settingsPanel,"معلومات الجهاز");
-    addComingSoonRow(settingsPanel,"الحرارة والبطارية");
+    LinearLayout categoryRail = new LinearLayout(this);
+    categoryRail.setOrientation(LinearLayout.VERTICAL);
+    categoryRail.setGravity(Gravity.TOP);
+    categoryRail.setPadding(dp(6), dp(34), dp(6), dp(6));
+    categoryRail.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    settingsPanel.addView(categoryRail, new LinearLayout.LayoutParams(dp(150), -1));
+
+    ScrollView contentScroll = new ScrollView(this);
+    contentScroll.setFillViewport(true); contentScroll.setVerticalScrollBarEnabled(false);
+    contentScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+    LinearLayout contentColumn = new LinearLayout(this);
+    contentColumn.setOrientation(LinearLayout.VERTICAL);
+    contentColumn.setPadding(dp(18), dp(8), dp(18), dp(8));
+    contentScroll.addView(contentColumn, new ScrollView.LayoutParams(-1, -2));
+    settingsPanel.addView(contentScroll, new LinearLayout.LayoutParams(0, -1, 1f));
+
+    TextView settingsHeading = new TextView(this);
+    settingsHeading.setText("الإعدادات"); settingsHeading.setTextColor(0xffffffff);
+    settingsHeading.setTextSize(20); settingsHeading.setGravity(Gravity.CENTER_VERTICAL);
+    contentColumn.addView(settingsHeading, new LinearLayout.LayoutParams(-1, dp(46)));
+
+    LinearLayout displayPage = new LinearLayout(this);
+    displayPage.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout glassesPage = new LinearLayout(this);
+    glassesPage.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout controlPage = new LinearLayout(this);
+    controlPage.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout soundPage = new LinearLayout(this);
+    soundPage.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout[] settingsPages = new LinearLayout[]{displayPage, glassesPage, controlPage, soundPage};
+    for (LinearLayout page : settingsPages) contentColumn.addView(page, new LinearLayout.LayoutParams(-1, -2));
+
+    TextView[] categoryViews = new TextView[4];
+    String[] categoryNames = new String[]{"العرض", "النظارة", "التحكم", "الصوت"};
+    final int amber = 0xfff2b84b, darkText = 0xff171512;
+    for (int i = 0; i < categoryNames.length; i++) {
+      final int index = i;
+      TextView category = new TextView(this);
+      category.setText(categoryNames[i]); category.setTextSize(14);
+      category.setGravity(Gravity.CENTER); category.setPadding(dp(4), 0, dp(4), 0);
+      category.setBackground(createGlassPanel(12));
+      category.setOnClickListener(v -> {
+        for (int j = 0; j < settingsPages.length; j++) {
+          settingsPages[j].setVisibility(j == index ? View.VISIBLE : View.GONE);
+          categoryViews[j].setTextColor(j == index ? darkText : 0xffeeeeee);
+          if (j == index) {
+            GradientDrawable selected = new GradientDrawable();
+            selected.setColor(amber); selected.setCornerRadius(dp(10));
+            categoryViews[j].setBackground(selected);
+          } else categoryViews[j].setBackground(createGlassPanel(10));
+        }
+      });
+      categoryViews[i] = category;
+      LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(52));
+      if (i > 0) cp.topMargin = dp(5);
+      categoryRail.addView(category, cp);
+    }
+
+    // Display category: keep planned controls visible but explicitly disabled.
+    addComingSoonRow(displayPage, "جودة العرض");
+    addComingSoonRow(displayPage, "معدل الإطارات 30 / 60");
+    addComingSoonRow(displayPage, "المظهر والسمات");
+
+    // Glasses category: existing live optical controls remain fully functional.
+    TextView lensTitle = new TextView(this);
+    lensTitle.setText("العدسات والمسافة"); lensTitle.setTextColor(-1); lensTitle.setTextSize(15);
+    lensTitle.setGravity(Gravity.CENTER_VERTICAL);
+    glassesPage.addView(lensTitle, new LinearLayout.LayoutParams(-1, dp(52)));
+    glassesPage.addView(opticsPanel, new LinearLayout.LayoutParams(-1, -2));
+    opticsPanel.setVisibility(View.VISIBLE);
+
+    // Control category: preserve current touch/gyro, inversion and reset actions.
+    Button controlTool = makeToolButton("", "تبديل طريقة التحكم");
+    controlTool.setText(touchControl ? "التحكم: لمس الشاشة" : "التحكم: الجيروسكوب");
+    controlTool.setOnClickListener(v -> {
+      setTouchControl(!touchControl);
+      controlTool.setText(touchControl ? "التحكم: لمس الشاشة" : "التحكم: الجيروسكوب");
+    });
+    controlPage.addView(controlTool, new LinearLayout.LayoutParams(-1, dp(52)));
+    Switch invX = new Switch(this); invX.setText("عكس الأفقي"); invX.setTextColor(-1); invX.setTextSize(14);
+    invX.setThumbTintList(ColorStateList.valueOf(0xffeeeeee));
+    invX.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
+    invX.setChecked(invertHorizontal);
+    invX.setOnCheckedChangeListener((v,on)->{invertHorizontal=on;prefs.edit().putBoolean("invert_horizontal",on).apply();});
+    controlPage.addView(invX, new LinearLayout.LayoutParams(-1, dp(52)));
+    addSettingsDivider(controlPage);
+    Switch invY = new Switch(this); invY.setText("عكس الرأسي"); invY.setTextColor(-1); invY.setTextSize(14);
+    invY.setThumbTintList(ColorStateList.valueOf(0xffeeeeee));
+    invY.setTrackTintList(ColorStateList.valueOf(0x88ffffff));
+    invY.setChecked(invertVertical);
+    invY.setOnCheckedChangeListener((v,on)->{invertVertical=on;prefs.edit().putBoolean("invert_vertical",on).apply();});
+    controlPage.addView(invY, new LinearLayout.LayoutParams(-1, dp(52)));
+    addSettingsDivider(controlPage);
+    Button reset = makeToolButton("", "إعادة الضبط"); reset.setText("إعادة ضبط الإعدادات");
+    reset.setOnClickListener(v -> {
+      prefs.edit().clear().apply(); setTouchControl(false); invX.setChecked(true); invY.setChecked(true);
+      ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);
+      distortionSeek.setProgress(BARREL_DEFAULT_PCT); renderer.recenter();
+      controlTool.setText("التحكم: الجيروسكوب");
+    });
+    controlPage.addView(reset, new LinearLayout.LayoutParams(-1, dp(52)));
+    addComingSoonRow(controlPage, "الاختصارات");
+
+    // Sound category.
+    addComingSoonRow(soundPage, "مستوى صوت يوتيوب");
+    addComingSoonRow(soundPage, "الحرارة والبطارية");
+    addComingSoonRow(soundPage, "معلومات الجهاز");
+
+    categoryViews[0].performClick();
+    TextView closeSettings = new TextView(this);
+    closeSettings.setText("×"); closeSettings.setTextColor(0xffffffff); closeSettings.setTextSize(23);
+    closeSettings.setGravity(Gravity.CENTER);
+    GradientDrawable closeBg = new GradientDrawable();
+    closeBg.setColor(0x553b3832); closeBg.setShape(GradientDrawable.OVAL);
+    closeSettings.setBackground(closeBg);
+    FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP | Gravity.END);
+    closeParams.topMargin = Math.max(dp(8), (int)((dm.heightPixels * 0.15f) / 2) + dp(8));
+    closeParams.setMarginEnd(Math.max(dp(8), (int)(dm.widthPixels * 0.10f) / 2 + dp(8)));
+    root.addView(closeSettings, closeParams);
+    closeSettings.setOnClickListener(v -> {
+      settingsScroll.setVisibility(View.GONE); setToolbarSelection(null);
+    });
+    closeSettings.setVisibility(View.GONE);
+    settingsScroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+      closeSettings.setVisibility(settingsScroll.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+    });
 
     environmentsPanel=new FrameLayout(this); environmentsPanel.setBackground(createGlassPanel(32));
     environmentsPanel.setPadding(dp(22),dp(14),dp(22),dp(14)); environmentsPanel.setClipToOutline(true);
@@ -353,6 +450,12 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
 
+
+  private void addSettingsDivider(LinearLayout parent) {
+    View line = new View(this);
+    line.setBackgroundColor(0x14ffffff);
+    parent.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+  }
 
   private void addComingSoonRow(LinearLayout parent, String label) {
     LinearLayout row = new LinearLayout(this);
