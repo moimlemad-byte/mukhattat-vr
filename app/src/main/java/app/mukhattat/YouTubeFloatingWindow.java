@@ -132,7 +132,7 @@ final class YouTubeFloatingWindow {
 
   void updateCameraOrientation(float yaw, float pitch) {
     cameraYaw = yaw; cameraPitch = -pitch; hasCamera = true;
-    if (!hasAnchor) { anchorYaw = yaw; anchorPitch = pitch; hasAnchor = true; }
+    if (!hasAnchor) { anchorYaw = cameraYaw; anchorPitch = cameraPitch; hasAnchor = true; }
     if (overlay == null || stack == null || !open || cameraUpdatePosted) return;
     cameraUpdatePosted = true;
     overlay.post(() -> { cameraUpdatePosted = false; placeFromRoom(); });
