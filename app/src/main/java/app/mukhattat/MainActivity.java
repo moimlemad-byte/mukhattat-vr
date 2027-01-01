@@ -75,6 +75,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private LinearLayout settingsSections;
   private HorizontalScrollView environmentScroll;
   private FrameLayout environmentsPanel;
+  private boolean environmentOpenedFromSettings = false;
   private boolean invertHorizontal, invertVertical;
   private LinearLayout[] toolbarButtons;
   private volatile boolean panoramaLoadStarted = false;
@@ -275,7 +276,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView enter=stitchPrimaryButton("دخول");
     header.addView(enter,new LinearLayout.LayoutParams(dp(82),dp(38)));
     Runnable closeSettings=()->{settingsScroll.setVisibility(View.GONE);settingsShell.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.GONE);setToolbarSelection(null);};
-    enter.setOnClickListener(v->closeSettings.run());
+    enter.setOnClickListener(v->setGlassesMode(true));
     back.setOnClickListener(v->closeSettings.run());
     pageContent.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
@@ -304,7 +305,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         TextView sub=new TextView(this);sub.setText(modules[index][2]);sub.setTextColor(0xffa5abb8);sub.setTextSize(10);sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(sub);
         card.setOnClickListener(v->{
           switch(index){
-            case 0: settingsShell.setVisibility(View.GONE);settingsScroll.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.GONE);environmentsPanel.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);break;
+            case 0: environmentOpenedFromSettings=true;settingsShell.setVisibility(View.GONE);settingsScroll.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.GONE);environmentsPanel.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);break;
             case 1: showControlsPage();break;
             case 2: showHeadsetSettings();break;
             case 3: showScreensSettings();break;
@@ -356,7 +357,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     reset.setTextColor(0xffffb4ab);reset.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
     LinearLayout.LayoutParams resetLp=new LinearLayout.LayoutParams(-1,dp(48));resetLp.topMargin=dp(14);pageContent.addView(reset,resetLp);
     reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("إعادة الإعدادات").setMessage("هل تريد إعادة جميع إعدادات التطبيق إلى قيمها الافتراضية؟").setNegativeButton("إلغاء",null).setPositiveButton("إعادة", (d,w)->{
-      prefs.edit().clear().apply();preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;setRequestedOrientation(preferredOrientation);touchControl=false;invertHorizontal=true;invertVertical=true;selectedEnvironment="forest_slope";renderer.setIpd(IPD_DEFAULT_MM);renderer.setBarrelStrength(BARREL_DEFAULT_PCT);ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);recenterView();openHomeSettings();
+      prefs.edit().clear().putInt("control_mode",0).putBoolean("gyro_enabled",true).apply();preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;setRequestedOrientation(preferredOrientation);invertHorizontal=true;invertVertical=true;renderer.setIpd(IPD_DEFAULT_MM);renderer.setBarrelStrength(BARREL_DEFAULT_PCT);ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);setTouchControl(false);String previousEnvironment=selectedEnvironment;selectedEnvironment="forest_slope";if("forest_slope".equals(previousEnvironment))loadBundledPanorama(renderer.getMaxTextureSize());else selectEnvironment("forest_slope");recenterView();openHomeSettings();
     }).show());
     TextView version=new TextView(this);version.setText("v2.20");version.setTextColor(0xffa5abb8);version.setTextSize(11);version.setGravity(Gravity.CENTER);version.setTypeface(android.graphics.Typeface.MONOSPACE);
     LinearLayout.LayoutParams versionLp=new LinearLayout.LayoutParams(-1,dp(28));versionLp.topMargin=dp(4);pageContent.addView(version,versionLp);
@@ -391,7 +392,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout youtubeBtn=makeToolbarButton(R.drawable.ic_toolbar_youtube,"يوتيوب");
     toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,youtubeBtn};
     for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
-    envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
+    envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;environmentOpenedFromSettings=false;settingsShell.setVisibility(View.GONE);settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
     setBtn.setOnClickListener(v->{boolean show=settingsShell.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.GONE);settingsShell.setVisibility(show?View.VISIBLE:View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);toolRail.setVisibility(show?View.GONE:View.VISIBLE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
     recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
     vrBtn.setOnClickListener(v->setGlassesMode(true));
@@ -922,7 +923,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     Switch sw = new Switch(this); sw.setText(title); sw.setTextColor(0xfff4f5f7);
     sw.setTextSize(14); sw.setPadding(dp(4),dp(8),dp(4),dp(8));
     sw.setChecked(prefs.getBoolean(key,def));
-    sw.setOnCheckedChangeListener((b,checked)->prefs.edit().putBoolean(key,checked).apply());
+    sw.setOnCheckedChangeListener((b,checked)->{prefs.edit().putBoolean(key,checked).apply();if("gyro_enabled".equals(key)){if(sensors!=null)sensors.unregisterListener(this);if(checked&&!touchControl&&sensors!=null&&rotationSensor!=null&&gl!=null&&gl.isShown())sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);}});
     box.addView(sw,new LinearLayout.LayoutParams(-1,dp(54)));
   }
   private void settingsSlider(LinearLayout box, String title, String key, int def, int max, String suffix) {
@@ -930,7 +931,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     SeekBar seek=new SeekBar(this); seek.setMax(max); seek.setProgress(Math.max(0,Math.min(max,prefs.getInt(key,def))));
     tintSeekBarNeutral(seek); box.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
     seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-      public void onProgressChanged(SeekBar b,int value,boolean user){label.setText(title+" · "+value+suffix);if(user)prefs.edit().putInt(key,value).apply();}
+      public void onProgressChanged(SeekBar b,int value,boolean user){label.setText(title+" · "+value+suffix);if(user){prefs.edit().putInt(key,value).apply();if("barrel_strength".equals(key)&&renderer!=null)renderer.setBarrelStrength(value);if("master_volume".equals(key)){android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);int maxVolume=audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Math.round(value*maxVolume/100f),0);}}}
       public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
     });
   }
@@ -979,9 +980,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     int mode=prefs.getInt("control_mode",touchControl?1:0);
     android.widget.RadioGroup group=new android.widget.RadioGroup(this);group.setOrientation(android.widget.RadioGroup.VERTICAL);
     for(int i=0;i<labels.length;i++){android.widget.RadioButton r=new android.widget.RadioButton(this);r.setId(200+i);r.setText(labels[i]);r.setTextColor(0xfff4f5f7);group.addView(r);if(i==mode)r.setChecked(true);}
-    group.setOnCheckedChangeListener((g,id)->{int m=id-200;prefs.edit().putInt("control_mode",m).apply();setTouchControl(m==1);});
+    for(int i=2;i<labels.length;i++)group.getChildAt(i).setEnabled(false);
+     group.setOnCheckedChangeListener((g,id)->{int m=id-200;if(m<0||m>1)return;prefs.edit().putInt("control_mode",m).apply();setTouchControl(m==1);});
     box.addView(group);
-    box.addView(settingsText("تعمل الفأرة ولوحة المفاتيح ويد التحكم عند توصيلها بالنظام. دعم تتبع اليد يحتاج مستشعرًا/واجهة متوافقة."));
+    box.addView(settingsText("وضعا الرأس واللمس متاحان حاليًا. دعم الأجهزة الموصولة وتتبع اليد غير مفعّل بعد."));
     settingsSwitch(box,"الجيروسكوب","gyro_enabled",true);
     settingsSwitch(box,"تتبع الحركة","motion_tracking",true);
     settingsSwitch(box,"اليد فوق الشاشات","hand_over_windows",false);
@@ -994,7 +996,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsSlider(box,"صوت المكان","ambient_volume",60,100,"%");
     settingsSwitch(box,"الصوت المحيطي ثلاثي الأبعاد","spatial_audio",true);
     settingsSwitch(box,"كتم صوت المكان عند الخروج","mute_ambient_on_exit",true);
-    box.addView(settingsText("مستوى الصوت العام في هذه الصفحة محفوظ كتفضيل؛ مستوى صوت Android الفعلي يُضبط من أزرار الجهاز."));
+    box.addView(settingsText("مستوى الصوت العام يضبط صوت الوسائط في Android. مستوى صوت المكان والصوت المحيطي يحتاجان مصدر صوت بيئيًا غير مضاف بعد."));
     settingsPage("الصوت",box);
   }
   private void showShortcutsPage() {
@@ -1117,7 +1119,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void setTouchControl(boolean enabled) {
     touchControl=enabled; prefs.edit().putBoolean("touch_control",enabled).apply();
     if(sensors!=null) sensors.unregisterListener(this);
-    if(!enabled && sensors!=null && rotationSensor!=null && gl!=null && gl.isShown()) sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);
+    if(!enabled && prefs.getBoolean("gyro_enabled",true) && sensors!=null && rotationSensor!=null && gl!=null && gl.isShown()) sensors.registerListener(this,rotationSensor,SensorManager.SENSOR_DELAY_GAME);
     if(enabled && renderer!=null) renderer.updateTouchRotation(touchYaw,touchPitch);
   }
 
@@ -1141,6 +1143,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
     if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) {
       environmentsPanel.setVisibility(View.GONE);
+      if (environmentOpenedFromSettings) {
+        environmentOpenedFromSettings=false;
+        settingsShell.setVisibility(View.VISIBLE);
+        settingsScroll.setVisibility(View.VISIBLE);
+        if (homeScreen != null) homeScreen.setVisibility(View.GONE);
+      } else if (homeScreen != null) {
+        homeScreen.setVisibility(View.VISIBLE);
+      }
       setToolbarSelection(null);
       return;
     }
@@ -1150,7 +1160,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override protected void onResume() {
     super.onResume();
     if (gl != null) gl.onResume();
-    if (!touchControl && sensors != null && rotationSensor != null)
+    if (!touchControl && prefs.getBoolean("gyro_enabled",true) && sensors != null && rotationSensor != null)
       sensors.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
   }
 
