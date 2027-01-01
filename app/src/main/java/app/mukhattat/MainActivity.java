@@ -358,7 +358,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("إعادة الإعدادات").setMessage("هل تريد إعادة جميع إعدادات التطبيق إلى قيمها الافتراضية؟").setNegativeButton("إلغاء",null).setPositiveButton("إعادة", (d,w)->{
       prefs.edit().clear().apply();preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;setRequestedOrientation(preferredOrientation);touchControl=false;invertHorizontal=true;invertVertical=true;selectedEnvironment="forest_slope";renderer.setIpd(IPD_DEFAULT_MM);renderer.setBarrelStrength(BARREL_DEFAULT_PCT);ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);recenterView();openHomeSettings();
     }).show());
-    TextView version=new TextView(this);version.setText("v2.19");version.setTextColor(0xffa5abb8);version.setTextSize(11);version.setGravity(Gravity.CENTER);version.setTypeface(android.graphics.Typeface.MONOSPACE);
+    TextView version=new TextView(this);version.setText("v2.20");version.setTextColor(0xffa5abb8);version.setTextSize(11);version.setGravity(Gravity.CENTER);version.setTypeface(android.graphics.Typeface.MONOSPACE);
     LinearLayout.LayoutParams versionLp=new LinearLayout.LayoutParams(-1,dp(28));versionLp.topMargin=dp(4);pageContent.addView(version,versionLp);
     TextView done=stitchPrimaryButton("تم");
     LinearLayout.LayoutParams doneLp=new LinearLayout.LayoutParams(-1,dp(48));doneLp.topMargin=dp(8);pageContent.addView(done,doneLp);
@@ -871,14 +871,48 @@ public class MainActivity extends Activity implements SensorEventListener {
 
 
   // Native VR settings pages: persist actual controls and keep unsupported telemetry honest.
-  private AlertDialog settingsPage(String title, LinearLayout body) {
-    ScrollView scroll = new ScrollView(this);
-    scroll.setFillViewport(false);
-    scroll.setPadding(dp(8), dp(4), dp(8), dp(4));
-    scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
-    return new AlertDialog.Builder(this).setTitle(title).setView(scroll)
-      .setPositiveButton("تم", (d,w) -> openHomeSettings())
-      .setNegativeButton("رجوع", null).create();
+  private View activeSettingsPage;
+  private void settingsPage(String title, LinearLayout body) {
+    if (settingsShell == null) return;
+    if (activeSettingsPage != null) settingsShell.removeView(activeSettingsPage);
+    settingsScroll.setVisibility(View.GONE);
+    LinearLayout page = new LinearLayout(this);
+    page.setOrientation(LinearLayout.VERTICAL);
+    page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    page.setPadding(dp(18), dp(16), dp(18), dp(18));
+    page.setBackgroundColor(0xff080b12);
+    LinearLayout header = new LinearLayout(this);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    header.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    TextView back = stitchIconButton("→");
+    header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
+    TextView heading = new TextView(this);
+    heading.setText(title); heading.setTextColor(0xfff4f5f7);
+    heading.setTextSize(23); heading.setTypeface(null, android.graphics.Typeface.BOLD);
+    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+    hp.rightMargin = dp(12); header.addView(heading, hp);
+    TextView done = stitchPrimaryButton("تم");
+    header.addView(done, new LinearLayout.LayoutParams(dp(72), dp(40)));
+    page.addView(header, new LinearLayout.LayoutParams(-1, dp(50)));
+    View divider = new View(this); divider.setBackgroundColor(0x33262c3a);
+    LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, dp(1));
+    dividerLp.topMargin = dp(10); page.addView(divider, dividerLp);
+    ScrollView content = new ScrollView(this);
+    content.setFillViewport(false); content.setVerticalScrollBarEnabled(false);
+    content.setClipToPadding(false); content.setPadding(0, dp(12), 0, dp(12));
+    content.addView(body, new ScrollView.LayoutParams(-1, -2));
+    page.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+    Runnable backToSettings = () -> {
+      if (activeSettingsPage != null) settingsShell.removeView(activeSettingsPage);
+      activeSettingsPage = null;
+      settingsScroll.setVisibility(View.VISIBLE);
+      settingsScroll.post(() -> settingsScroll.scrollTo(0, 0));
+    };
+    back.setOnClickListener(v -> backToSettings.run());
+    done.setOnClickListener(v -> backToSettings.run());
+    activeSettingsPage = page;
+    settingsShell.addView(page, new FrameLayout.LayoutParams(-1, -1));
+    settingsShell.setVisibility(View.VISIBLE);
   }
   private LinearLayout settingsBody() {
     LinearLayout box = new LinearLayout(this);
@@ -920,7 +954,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsSwitch(box,"إيقاف النوافذ خلفك","hide_behind_windows",true);
     settingsSwitch(box,"ضوء النوافذ على الأرض","window_floor_light",true);
     settingsSwitch(box,"مطر وثلج ورمل على الشاشة","screen_particles",true);
-    settingsPage("الشاشات",box).show();
+    settingsPage("الشاشات",box);
   }
   private void showHeadsetSettings() {
     LinearLayout box=settingsBody();
@@ -944,7 +978,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(ipdSeek!=null)ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);
       if(distortionSeek!=null)distortionSeek.setProgress(BARREL_DEFAULT_PCT);
     }); box.addView(reset);
-    settingsPage("النظارة",box).show();
+    settingsPage("النظارة",box);
   }
   private void showControlsPage() {
     LinearLayout box=settingsBody();
@@ -959,7 +993,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsSwitch(box,"تتبع الحركة","motion_tracking",true);
     settingsSwitch(box,"اليد فوق الشاشات","hand_over_windows",false);
     settingsSwitch(box,"صورة اليد كاملة","full_hand_visual",true);
-    settingsPage("التحكم",box).show();
+    settingsPage("التحكم",box);
   }
   private void showAudioPage() {
     LinearLayout box=settingsBody();
@@ -968,7 +1002,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsSwitch(box,"الصوت المحيطي ثلاثي الأبعاد","spatial_audio",true);
     settingsSwitch(box,"كتم صوت المكان عند الخروج","mute_ambient_on_exit",true);
     box.addView(settingsText("مستوى الصوت العام في هذه الصفحة محفوظ كتفضيل؛ مستوى صوت Android الفعلي يُضبط من أزرار الجهاز."));
-    settingsPage("الصوت",box).show();
+    settingsPage("الصوت",box);
   }
   private void showShortcutsPage() {
     LinearLayout box=settingsBody();
@@ -976,7 +1010,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     String[][] rows={{"العودة إلى الغرفة","ضغط مطوّل · Esc / PS"},{"رتّب أمامي","Ctrl + R"},{"لوحة التحكم العائمة","Space"},{"تقريب وإبعاد النوافذ","L1 / R1"},{"كتم الصوت سريعاً","M"}};
     for(String[] row:rows){box.addView(settingsText(row[0]+"\n"+row[1]));addSettingsDivider(box);}
     box.addView(settingsText("تنبيه: عرض خريطة الاختصارات لا يعني أن جميع المفاتيح مفعّلة بعد؛ لا تُربط إلا الأوامر التي يدعمها التطبيق."));
-    settingsPage("الاختصارات",box).show();
+    settingsPage("الاختصارات",box);
   }
   private void showThermalPage() {
     LinearLayout box=settingsBody();
@@ -990,7 +1024,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsSwitch(box,"التخفيف التلقائي عند السخونة","thermal_throttle",true);
     settingsSwitch(box,"إيقاف التأثيرات عند انخفاض البطارية","low_battery_effects",true);
     settingsSwitch(box,"تنبيه البطارية داخل النظارة","vr_battery_alert",true);
-    settingsPage("الحرارة والبطارية",box).show();
+    settingsPage("الحرارة والبطارية",box);
   }
   private void showDeviceInfoPage() {
     android.util.DisplayMetrics dm=new android.util.DisplayMetrics();
@@ -1003,7 +1037,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     box.addView(settingsText("معدل التحديث الحالي: "+String.format(Locale.US,"%.0f Hz",refresh)));
     box.addView(settingsText("مستشعرات الحركة: "+(sensors!=null&&sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)!=null?"جيروسكوب":"غير متاح")+" + "+(sensors!=null&&sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)!=null?"تسارع":"غير متاح")));
     box.addView(settingsText("إصدار التطبيق: 2.20"));
-    settingsPage("معلومات الجهاز",box).show();
+    settingsPage("معلومات الجهاز",box);
   }
 
   private void showTouchControlDialog(){
@@ -1031,6 +1065,8 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void openHomeSettings() {
     if(homeScreen!=null)homeScreen.setVisibility(View.GONE);
     if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
+    if(activeSettingsPage!=null && settingsShell!=null)settingsShell.removeView(activeSettingsPage);
+    activeSettingsPage=null;
     if(settingsShell!=null)settingsShell.setVisibility(View.VISIBLE);
     if(settingsScroll!=null){settingsScroll.setVisibility(View.VISIBLE);settingsScroll.post(()->settingsScroll.scrollTo(0,0));}
     if(toolRail!=null)toolRail.setVisibility(View.GONE);
