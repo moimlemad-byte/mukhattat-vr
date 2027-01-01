@@ -974,13 +974,14 @@ public class MainActivity extends Activity implements SensorEventListener {
         .putInt("ipd",IPD_DEFAULT_MM).putInt("barrel_strength",BARREL_DEFAULT_PCT).apply();
       if(ipdSeek!=null)ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);
       if(distortionSeek!=null)distortionSeek.setProgress(BARREL_DEFAULT_PCT);
+      ipdControl.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);ipdValue.setText("المسافة بين العينين · "+IPD_DEFAULT_MM+" مم");
     }); box.addView(reset);
     settingsPage("النظارة",box);
   }
   private void showControlsPage() {
     LinearLayout box=settingsBody();
     String[] labels={"الرأس","اللمس","الأجهزة الموصولة","اليد"};
-    int mode=prefs.getInt("control_mode",touchControl?1:0);
+    int mode=Math.max(0,Math.min(1,prefs.getInt("control_mode",touchControl?1:0)));
     android.widget.RadioGroup group=new android.widget.RadioGroup(this);group.setOrientation(android.widget.RadioGroup.VERTICAL);
     for(int i=0;i<labels.length;i++){android.widget.RadioButton r=new android.widget.RadioButton(this);r.setId(200+i);r.setText(labels[i]);r.setTextColor(0xfff4f5f7);group.addView(r);if(i==mode)r.setChecked(true);}
     for(int i=2;i<labels.length;i++)group.getChildAt(i).setEnabled(false);
@@ -995,7 +996,8 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
   private void showAudioPage() {
     LinearLayout box=settingsBody();
-    settingsSlider(box,"مستوى الصوت","master_volume",75,100,"%");
+    android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);int maxVolume=audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);int actualVolume=Math.round(audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)*100f/Math.max(1,maxVolume));prefs.edit().putInt("master_volume",actualVolume).apply();
+    settingsSlider(box,"مستوى الصوت","master_volume",actualVolume,100,"%");
     settingsSlider(box,"صوت المكان","ambient_volume",60,100,"%");
     settingsSwitch(box,"الصوت المحيطي ثلاثي الأبعاد","spatial_audio",true);
     settingsSwitch(box,"كتم صوت المكان عند الخروج","mute_ambient_on_exit",true);
