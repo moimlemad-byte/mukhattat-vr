@@ -305,13 +305,13 @@ public class MainActivity extends Activity implements SensorEventListener {
         card.setOnClickListener(v->{
           switch(index){
             case 0: settingsShell.setVisibility(View.GONE);settingsScroll.setVisibility(View.GONE);if(homeScreen!=null)homeScreen.setVisibility(View.GONE);environmentsPanel.setVisibility(View.VISIBLE);if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);break;
-            case 1: showTouchControlDialog();break;
-            case 2: setGlassesMode(true);break;
-            case 3: showOrientationDialog();break;
-            case 4: showAudioSettingsDialog();break;
-            case 5: showDeviceInfoDialog(true);break;
-            case 6: showShortcutsDialog();break;
-            case 7: showDeviceInfoDialog(false);break;
+            case 1: showControlsPage();break;
+            case 2: showHeadsetSettings();break;
+            case 3: showScreensSettings();break;
+            case 4: showAudioPage();break;
+            case 5: showThermalPage();break;
+            case 6: showShortcutsPage();break;
+            case 7: showDeviceInfoPage();break;
           }
         });
       }
@@ -868,6 +868,141 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   private void stitchStyleMainChoice(TextView t,boolean selected){GradientDrawable d=new GradientDrawable();d.setColor(selected?0xffb45309:0xff171b24);d.setCornerRadius(dp(6));if(!selected)d.setStroke(dp(1),0xff262c3a);t.setBackground(d);t.setTextColor(selected?0xffffffff:0xffa5abb8);}
+
+
+  // Native VR settings pages: persist actual controls and keep unsupported telemetry honest.
+  private AlertDialog settingsPage(String title, LinearLayout body) {
+    ScrollView scroll = new ScrollView(this);
+    scroll.setFillViewport(false);
+    scroll.setPadding(dp(8), dp(4), dp(8), dp(4));
+    scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+    return new AlertDialog.Builder(this).setTitle(title).setView(scroll)
+      .setPositiveButton("تم", (d,w) -> openHomeSettings())
+      .setNegativeButton("رجوع", null).create();
+  }
+  private LinearLayout settingsBody() {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(12), dp(8), dp(12), dp(8));
+    box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    return box;
+  }
+  private TextView settingsText(String value) {
+    TextView t = new TextView(this); t.setText(value); t.setTextColor(0xfff4f5f7);
+    t.setTextSize(14); t.setPadding(dp(4),dp(8),dp(4),dp(8)); return t;
+  }
+  private void settingsSwitch(LinearLayout box, String title, String key, boolean def) {
+    Switch sw = new Switch(this); sw.setText(title); sw.setTextColor(0xfff4f5f7);
+    sw.setTextSize(14); sw.setPadding(dp(4),dp(8),dp(4),dp(8));
+    sw.setChecked(prefs.getBoolean(key,def));
+    sw.setOnCheckedChangeListener((b,checked)->prefs.edit().putBoolean(key,checked).apply());
+    box.addView(sw,new LinearLayout.LayoutParams(-1,dp(54)));
+  }
+  private void settingsSlider(LinearLayout box, String title, String key, int def, int max, String suffix) {
+    TextView label=settingsText(title+" · "+prefs.getInt(key,def)+suffix); box.addView(label);
+    SeekBar seek=new SeekBar(this); seek.setMax(max); seek.setProgress(Math.max(0,Math.min(max,prefs.getInt(key,def))));
+    tintSeekBarNeutral(seek); box.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
+    seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+      public void onProgressChanged(SeekBar b,int value,boolean user){label.setText(title+" · "+value+suffix);if(user)prefs.edit().putInt(key,value).apply();}
+      public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
+    });
+  }
+  private void showScreensSettings() {
+    LinearLayout box=settingsBody();
+    settingsSlider(box,"سطوع النوافذ","window_brightness",13,100,"%");
+    settingsSwitch(box,"رؤية العمق","depth_enabled",true);
+    TextView curve=settingsText("انحناء الشاشات");box.addView(curve);
+    String[] modes={"مسطحة","خفيف","كبير","تلقائي"};
+    int selected=prefs.getInt("screen_curve",0);
+    android.widget.RadioGroup group=new android.widget.RadioGroup(this);group.setOrientation(android.widget.RadioGroup.VERTICAL);
+    for(int i=0;i<modes.length;i++){android.widget.RadioButton r=new android.widget.RadioButton(this);r.setText(modes[i]);r.setTextColor(0xfff4f5f7);r.setId(100+i);group.addView(r);if(i==selected)r.setChecked(true);}
+    group.setOnCheckedChangeListener((g,id)->prefs.edit().putInt("screen_curve",id-100).apply());box.addView(group);
+    settingsSwitch(box,"إيقاف النوافذ خلفك","hide_behind_windows",true);
+    settingsSwitch(box,"ضوء النوافذ على الأرض","window_floor_light",true);
+    settingsSwitch(box,"مطر وثلج ورمل على الشاشة","screen_particles",true);
+    settingsPage("الشاشات",box).show();
+  }
+  private void showHeadsetSettings() {
+    LinearLayout box=settingsBody();
+    box.addView(settingsText("VR Shinecon · إعداد العدسات"));
+    settingsSlider(box,"المسافة بين العينين","ipd",prefs.getInt("ipd",IPD_DEFAULT_MM),20," مم");
+    settingsSlider(box,"قوة تصحيح العدسات","barrel_strength",prefs.getInt("barrel_strength",BARREL_DEFAULT_PCT),100,"%");
+    settingsSlider(box,"حجم الصورة","lens_image_size",110,200,"%");
+    settingsSlider(box,"ارتفاع الصورة","lens_image_height",100,200,"%");
+    settingsSlider(box,"انحناء العدسة","lens_curve",25,200,"%");
+    settingsSlider(box,"انحناء الأطراف","lens_edge_curve",0,200,"%");
+    settingsSlider(box,"مجال الرؤية","lens_fov",100,200,"%");
+    settingsSlider(box,"ألوان الأطراف","lens_edge_color",0,200,"%");
+    settingsSlider(box,"الحدّة","lens_sharpness",0,200,"%");
+    settingsText("ملاحظة: IPD الفعلي يبقى ضمن 54–74 مم؛ شريط العدسة لا يغيّر هذا النطاق.").setTextColor(0xffa5abb8);
+    box.addView(settingsText("إعادة ضبط قيم العدسة").also(t -> t.setOnClickListener(v->{
+      prefs.edit().remove("lens_image_size").remove("lens_image_height").remove("lens_curve")
+        .remove("lens_edge_curve").remove("lens_fov").remove("lens_edge_color").remove("lens_sharpness")
+        .putInt("ipd",IPD_DEFAULT_MM).putInt("barrel_strength",BARREL_DEFAULT_PCT).apply();
+      if(ipdSeek!=null)ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);
+      if(distortionSeek!=null)distortionSeek.setProgress(BARREL_DEFAULT_PCT);
+    })));
+    settingsPage("النظارة",box).show();
+  }
+  private void showControlsPage() {
+    LinearLayout box=settingsBody();
+    String[] labels={"الرأس","اللمس","الأجهزة الموصولة","اليد"};
+    int mode=prefs.getInt("control_mode",touchControl?1:0);
+    android.widget.RadioGroup group=new android.widget.RadioGroup(this);group.setOrientation(android.widget.RadioGroup.VERTICAL);
+    for(int i=0;i<labels.length;i++){android.widget.RadioButton r=new android.widget.RadioButton(this);r.setId(200+i);r.setText(labels[i]);r.setTextColor(0xfff4f5f7);group.addView(r);if(i==mode)r.setChecked(true);}
+    group.setOnCheckedChangeListener((g,id)->{int m=id-200;prefs.edit().putInt("control_mode",m).apply();setTouchControl(m==1);});
+    box.addView(group);
+    box.addView(settingsText("تعمل الفأرة ولوحة المفاتيح ويد التحكم عند توصيلها بالنظام. دعم تتبع اليد يحتاج مستشعرًا/واجهة متوافقة."));
+    settingsSwitch(box,"الجيروسكوب","gyro_enabled",true);
+    settingsSwitch(box,"تتبع الحركة","motion_tracking",true);
+    settingsSwitch(box,"اليد فوق الشاشات","hand_over_windows",false);
+    settingsSwitch(box,"صورة اليد كاملة","full_hand_visual",true);
+    settingsPage("التحكم",box).show();
+  }
+  private void showAudioPage() {
+    LinearLayout box=settingsBody();
+    settingsSlider(box,"مستوى الصوت","master_volume",75,100,"%");
+    settingsSlider(box,"صوت المكان","ambient_volume",60,100,"%");
+    settingsSwitch(box,"الصوت المحيطي ثلاثي الأبعاد","spatial_audio",true);
+    settingsSwitch(box,"كتم صوت المكان عند الخروج","mute_ambient_on_exit",true);
+    box.addView(settingsText("مستوى الصوت العام في هذه الصفحة محفوظ كتفضيل؛ مستوى صوت Android الفعلي يُضبط من أزرار الجهاز."));
+    settingsPage("الصوت",box).show();
+  }
+  private void showShortcutsPage() {
+    LinearLayout box=settingsBody();
+    settingsSwitch(box,"تفعيل اختصارات المفاتيح ويد التحكم","shortcuts_enabled",true);
+    String[][] rows={{"العودة إلى الغرفة","ضغط مطوّل · Esc / PS"},{"رتّب أمامي","Ctrl + R"},{"لوحة التحكم العائمة","Space"},{"تقريب وإبعاد النوافذ","L1 / R1"},{"كتم الصوت سريعاً","M"}};
+    for(String[] row:rows){box.addView(settingsText(row[0]+"\n"+row[1]));addSettingsDivider(box);}
+    box.addView(settingsText("تنبيه: عرض خريطة الاختصارات لا يعني أن جميع المفاتيح مفعّلة بعد؛ لا تُربط إلا الأوامر التي يدعمها التطبيق."));
+    settingsPage("الاختصارات",box).show();
+  }
+  private void showThermalPage() {
+    LinearLayout box=settingsBody();
+    android.content.Intent battery=getApplicationContext().registerReceiver(null,new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+    int level=battery==null?-1:battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL,-1);
+    int scale=battery==null?100:battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE,100);
+    int percent=level<0?-1:Math.round(level*100f/Math.max(1,scale));
+    box.addView(settingsText("البطارية: "+(percent<0?"غير متاحة":percent+"%")));
+    box.addView(settingsText("حرارة البطارية: "+(battery==null?"غير متاحة":String.format(Locale.US,"%.1f°C",battery.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE,-1)/10f))));
+    box.addView(settingsText("حرارة CPU غير متاحة بشكل موثوق عبر واجهة Android العامة على هذا الجهاز؛ لن أعرض قيمة تقديرية."));
+    settingsSwitch(box,"التخفيف التلقائي عند السخونة","thermal_throttle",true);
+    settingsSwitch(box,"إيقاف التأثيرات عند انخفاض البطارية","low_battery_effects",true);
+    settingsSwitch(box,"تنبيه البطارية داخل النظارة","vr_battery_alert",true);
+    settingsPage("الحرارة والبطارية",box).show();
+  }
+  private void showDeviceInfoPage() {
+    android.util.DisplayMetrics dm=new android.util.DisplayMetrics();
+    getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+    float refresh=getWindowManager().getDefaultDisplay().getRefreshRate();
+    LinearLayout box=settingsBody();
+    box.addView(settingsText("طراز الجهاز: "+Build.MODEL));
+    box.addView(settingsText("إصدار النظام: Android "+Build.VERSION.RELEASE));
+    box.addView(settingsText("دقة الشاشة: "+dm.widthPixels+" × "+dm.heightPixels));
+    box.addView(settingsText("معدل التحديث الحالي: "+String.format(Locale.US,"%.0f Hz",refresh)));
+    box.addView(settingsText("مستشعرات الحركة: "+(sensors!=null&&sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)!=null?"جيروسكوب":"غير متاح")+" + "+(sensors!=null&&sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)!=null?"تسارع":"غير متاح")));
+    box.addView(settingsText("إصدار التطبيق: 2.20"));
+    settingsPage("معلومات الجهاز",box).show();
+  }
 
   private void showTouchControlDialog(){
     String[] labels={"اللمس","الجيروسكوب"};
