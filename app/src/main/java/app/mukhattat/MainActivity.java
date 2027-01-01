@@ -816,7 +816,25 @@ public class MainActivity extends Activity implements SensorEventListener {
     content.addView(spacerBottom,new LinearLayout.LayoutParams(1,0,1f));
     TextView enter = homeAction("▶   دخول",true);
     content.addView(enter,new LinearLayout.LayoutParams(-1,dp(56)));
-    enter.setOnClickListener(v->setGlassesMode(true));
+    TextView launchStatus = new TextView(this);
+    launchStatus.setText("✓   جارٍ تهيئة الشاشة المزدوجة... ضع الهاتف في النظارة");
+    launchStatus.setTextColor(0xfff4f5f7);
+    launchStatus.setTextSize(12);
+    launchStatus.setGravity(Gravity.CENTER);
+    launchStatus.setPadding(dp(12),dp(11),dp(12),dp(11));
+    launchStatus.setBackground(homeSurface(0xff10131a,dp(8),0xffff914f));
+    launchStatus.setVisibility(View.GONE);
+    LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1,-2);
+    statusParams.topMargin=dp(8);
+    content.addView(launchStatus,statusParams);
+    enter.setOnClickListener(v->{
+      if (enter.isEnabled()) {
+        enter.setEnabled(false);
+        enter.setAlpha(0.72f);
+        launchStatus.setVisibility(View.VISIBLE);
+        launchStatus.postDelayed(()->setGlassesMode(true),450L);
+      }
+    });
     TextView quick = homeAction("☷   تعديل الإعدادات قبل الدخول",false);
     LinearLayout.LayoutParams qlp=new LinearLayout.LayoutParams(-1,dp(50));qlp.topMargin=dp(10);
     content.addView(quick,qlp);
