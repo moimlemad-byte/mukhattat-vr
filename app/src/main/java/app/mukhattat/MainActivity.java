@@ -364,7 +364,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     reset.setTextColor(0xffffb4ab);reset.setBackground(stitchSurfaceBackground(dp(10),0xff10131a,0xff262c3a));
     LinearLayout.LayoutParams resetLp=new LinearLayout.LayoutParams(-1,dp(48));resetLp.topMargin=dp(14);pageContent.addView(reset,resetLp);
     reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("إعادة الإعدادات").setMessage("هل تريد إعادة جميع إعدادات التطبيق إلى قيمها الافتراضية؟").setNegativeButton("إلغاء",null).setPositiveButton("إعادة", (d,w)->{
-      prefs.edit().clear().putInt("control_mode",0).putBoolean("gyro_enabled",true).apply();preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;setRequestedOrientation(preferredOrientation);if(orientationSummary!=null)orientationSummary.setText("اتجاه الشاشة · طولي");invertHorizontal=true;invertVertical=true;renderer.setIpd(IPD_DEFAULT_MM);renderer.setBarrelStrength(BARREL_DEFAULT_PCT);ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);setTouchControl(false);String previousEnvironment=selectedEnvironment;if("forest_slope".equals(previousEnvironment))loadBundledPanorama(renderer.getMaxTextureSize());else selectEnvironment("forest_slope");recenterView();openHomeSettings();
+      prefs.edit().clear().putInt("control_mode",0).putBoolean("gyro_enabled",true).apply();preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;setRequestedOrientation(preferredOrientation);if(orientationSummary!=null)orientationSummary.setText("اتجاه الشاشة · طولي");invertHorizontal=true;invertVertical=true;renderer.setIpd(IPD_DEFAULT_MM);renderer.setBarrelStrength(BARREL_DEFAULT_PCT);ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);setTouchControl(false);String previousEnvironment=selectedEnvironment;if("forest_slope".equals(previousEnvironment))loadBundledPanorama(renderer.getMaxTextureSize());else selectEnvironment("forest_slope");recenterView();refreshEnvironmentSelection();openHomeSettings();
     }).show());
     TextView version=new TextView(this);version.setText("v2.21");version.setTextColor(0xffa5abb8);version.setTextSize(11);version.setGravity(Gravity.CENTER);version.setTypeface(android.graphics.Typeface.MONOSPACE);
     LinearLayout.LayoutParams versionLp=new LinearLayout.LayoutParams(-1,dp(28));versionLp.topMargin=dp(4);pageContent.addView(version,versionLp);
@@ -521,6 +521,17 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
   private GradientDrawable toolbarBg(boolean on){GradientDrawable d=new GradientDrawable();d.setColor(on?-1:0x001C1C1E);d.setCornerRadius(dp(38));return d;}
   private void setToolbarSelection(LinearLayout selected){if(toolbarButtons==null)return;for(LinearLayout b:toolbarButtons){Object[] p=(Object[])b.getTag();boolean on=b==selected;((android.widget.ImageView)p[0]).setColorFilter(on?0xff111111:-1);((TextView)p[1]).setTextColor(on?0xff111111:-1);b.setBackground(toolbarBg(on));}}
+  private void refreshEnvironmentSelection(){
+    if(environmentItems==null)return;
+    for(int i=0;i<environmentItems.getChildCount();i++){
+      LinearLayout item=(LinearLayout)environmentItems.getChildAt(i);
+      android.widget.ImageView image=(android.widget.ImageView)item.getChildAt(0);
+      boolean selected=selectedEnvironment.equals((String)item.getTag());
+      image.setBackground(selected?createRoundedBox(0x00000000,0xffffffff,50):null);
+      image.setPadding(selected?dp(3):0,selected?dp(3):0,selected?dp(3):0,selected?dp(3):0);
+    }
+  }
+
   private void addEnvironmentThumbnail(String name,String label){
     LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
     android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -1161,6 +1172,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         environmentOpenedFromSettings=false;
         settingsShell.setVisibility(View.VISIBLE);
         settingsScroll.setVisibility(View.VISIBLE);
+        if (toolRail != null) toolRail.setVisibility(View.GONE);
         if (homeScreen != null) homeScreen.setVisibility(View.GONE);
       } else if (homeScreen != null) {
         homeScreen.setVisibility(View.VISIBLE);
