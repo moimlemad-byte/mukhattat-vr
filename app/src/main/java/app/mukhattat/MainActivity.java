@@ -230,9 +230,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       tp.topMargin = dp(10) + safeTop;
       status.setLayoutParams(tp);
 
-      FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) settingsScroll.getLayoutParams();
-      pp.topMargin = 0; pp.bottomMargin = 0;
-      settingsScroll.setLayoutParams(pp);
+
       if (environmentsPanel != null) {
         FrameLayout.LayoutParams ep = (FrameLayout.LayoutParams) environmentsPanel.getLayoutParams();
         ep.bottomMargin = safeBottom + dp(132); environmentsPanel.setLayoutParams(ep);
@@ -287,7 +285,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout header=new LinearLayout(this);
     header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);
     header.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    TextView back=stitchIconButton("→");
+    TextView back=stitchIconButton("×");
     header.addView(back,new LinearLayout.LayoutParams(dp(40),dp(40)));
     TextView heading=new TextView(this);heading.setText("الإعدادات");heading.setTextColor(0xfff5f7ff);heading.setTextSize(26);heading.setTypeface(null,android.graphics.Typeface.BOLD);
     LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,dp(48),1);hp.rightMargin=dp(10);header.addView(heading,hp);
