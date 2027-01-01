@@ -817,7 +817,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView enter = homeAction("▶   دخول",true);
     content.addView(enter,new LinearLayout.LayoutParams(-1,dp(56)));
     TextView launchStatus = new TextView(this);
-    launchStatus.setText("✓   جارٍ تهيئة الشاشة المزدوجة... ضع الهاتف في النظارة");
+    launchStatus.setText("✓   جارٍ تشغيل العرض العادي...");
     launchStatus.setTextColor(0xfff4f5f7);
     launchStatus.setTextSize(12);
     launchStatus.setGravity(Gravity.CENTER);
@@ -832,7 +832,19 @@ public class MainActivity extends Activity implements SensorEventListener {
         enter.setEnabled(false);
         enter.setAlpha(0.72f);
         launchStatus.setVisibility(View.VISIBLE);
-        launchStatus.postDelayed(()->setGlassesMode(true),450L);
+        launchStatus.postDelayed(()->{
+          renderer.setStereo(false);
+          setRequestedOrientation(preferredOrientation);
+          if(status!=null)status.setVisibility(View.GONE);
+          if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
+          if(settingsShell!=null)settingsShell.setVisibility(View.GONE);
+          if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
+          if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
+          if(eyeDivider!=null)eyeDivider.setVisibility(View.GONE);
+          if(homeScreen!=null)homeScreen.setVisibility(View.GONE);
+          if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);
+          if(toolbarButtons!=null)setToolbarSelection(null);
+        },450L);
       }
     });
     TextView quick = homeAction("☷   تعديل الإعدادات قبل الدخول",false);
