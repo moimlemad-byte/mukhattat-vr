@@ -359,7 +359,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("إعادة الإعدادات").setMessage("هل تريد إعادة جميع إعدادات التطبيق إلى قيمها الافتراضية؟").setNegativeButton("إلغاء",null).setPositiveButton("إعادة", (d,w)->{
       prefs.edit().clear().putInt("control_mode",0).putBoolean("gyro_enabled",true).apply();preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;setRequestedOrientation(preferredOrientation);invertHorizontal=true;invertVertical=true;renderer.setIpd(IPD_DEFAULT_MM);renderer.setBarrelStrength(BARREL_DEFAULT_PCT);ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);distortionSeek.setProgress(BARREL_DEFAULT_PCT);setTouchControl(false);String previousEnvironment=selectedEnvironment;if("forest_slope".equals(previousEnvironment))loadBundledPanorama(renderer.getMaxTextureSize());else selectEnvironment("forest_slope");recenterView();openHomeSettings();
     }).show());
-    TextView version=new TextView(this);version.setText("v2.20");version.setTextColor(0xffa5abb8);version.setTextSize(11);version.setGravity(Gravity.CENTER);version.setTypeface(android.graphics.Typeface.MONOSPACE);
+    TextView version=new TextView(this);version.setText("v2.21");version.setTextColor(0xffa5abb8);version.setTextSize(11);version.setGravity(Gravity.CENTER);version.setTypeface(android.graphics.Typeface.MONOSPACE);
     LinearLayout.LayoutParams versionLp=new LinearLayout.LayoutParams(-1,dp(28));versionLp.topMargin=dp(4);pageContent.addView(version,versionLp);
     TextView done=stitchPrimaryButton("تم");
     LinearLayout.LayoutParams doneLp=new LinearLayout.LayoutParams(-1,dp(48));doneLp.topMargin=dp(8);pageContent.addView(done,doneLp);
@@ -737,7 +737,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     brand.setGravity(Gravity.CENTER);
     header.addView(brand,new LinearLayout.LayoutParams(0,dp(42),1));
     TextView version = new TextView(this);
-    version.setText("v2.20"); version.setTextColor(0xffa5abb8); version.setTextSize(11);
+    version.setText("v2.21"); version.setTextColor(0xffa5abb8); version.setTextSize(11);
     version.setGravity(Gravity.CENTER);
     version.setPadding(dp(12),dp(7),dp(12),dp(7));
     version.setBackground(homeSurface(0xff10131a,dp(24),0xff262c3a));
@@ -1034,7 +1034,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     box.addView(settingsText("دقة الشاشة: "+dm.widthPixels+" × "+dm.heightPixels));
     box.addView(settingsText("معدل التحديث الحالي: "+String.format(Locale.US,"%.0f Hz",refresh)));
     box.addView(settingsText("مستشعرات الحركة: "+(sensors!=null&&sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)!=null?"جيروسكوب":"غير متاح")+" + "+(sensors!=null&&sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)!=null?"تسارع":"غير متاح")));
-    box.addView(settingsText("إصدار التطبيق: 2.20"));
+    box.addView(settingsText("إصدار التطبيق: 2.21"));
     settingsPage("معلومات الجهاز",box);
   }
 
