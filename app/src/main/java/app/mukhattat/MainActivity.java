@@ -1019,7 +1019,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     int scale=battery==null?100:battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE,100);
     int percent=level<0?-1:Math.round(level*100f/Math.max(1,scale));
     box.addView(settingsText("البطارية: "+(percent<0?"غير متاحة":percent+"%")));
-    box.addView(settingsText("حرارة البطارية: "+(battery==null?"غير متاحة":String.format(Locale.US,"%.1f°C",battery.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE,-1)/10f))));
+    int batteryTemp=battery==null?-1:battery.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE,-1);
+    box.addView(settingsText("حرارة البطارية: "+(batteryTemp<0?"غير متاحة":String.format(Locale.US,"%.1f°C",batteryTemp/10f))));
     box.addView(settingsText("حرارة CPU غير متاحة بشكل موثوق عبر واجهة Android العامة على هذا الجهاز؛ لن أعرض قيمة تقديرية."));
     settingsSwitch(box,"التخفيف التلقائي عند السخونة","thermal_throttle",true);
     settingsSwitch(box,"إيقاف التأثيرات عند انخفاض البطارية","low_battery_effects",true);
