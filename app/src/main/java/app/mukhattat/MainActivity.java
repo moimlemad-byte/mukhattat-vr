@@ -92,7 +92,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     super.onCreate(state);
     prefs = getSharedPreferences("vr_settings", MODE_PRIVATE);
     preferredOrientation = prefs.getInt("preferred_orientation", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-    if (preferredOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT && preferredOrientation != ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) preferredOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+    if (preferredOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT && preferredOrientation != ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) preferredOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
     setRequestedOrientation(preferredOrientation);
     touchControl = prefs.getBoolean("touch_control", false);
     invertHorizontal = prefs.getBoolean("invert_horizontal", true);
