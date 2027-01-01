@@ -925,7 +925,9 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void showHeadsetSettings() {
     LinearLayout box=settingsBody();
     box.addView(settingsText("VR Shinecon · إعداد العدسات"));
-    settingsSlider(box,"المسافة بين العينين","ipd",prefs.getInt("ipd",IPD_DEFAULT_MM),20," مم");
+    TextView ipdValue=settingsText("المسافة بين العينين · "+prefs.getInt("ipd",IPD_DEFAULT_MM)+" مم"); box.addView(ipdValue);
+    SeekBar ipdControl=new SeekBar(this); ipdControl.setMax(IPD_MAX_MM-IPD_MIN_MM); ipdControl.setProgress(Math.max(0,Math.min(IPD_MAX_MM-IPD_MIN_MM,prefs.getInt("ipd",IPD_DEFAULT_MM)-IPD_MIN_MM))); tintSeekBarNeutral(ipdControl); box.addView(ipdControl);
+    ipdControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean user){int mm=IPD_MIN_MM+p;ipdValue.setText("المسافة بين العينين · "+mm+" مم");if(user){prefs.edit().putInt("ipd",mm).apply();renderer.setIpd(mm);if(ipdSeek!=null)ipdSeek.setProgress(p);}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
     settingsSlider(box,"قوة تصحيح العدسات","barrel_strength",prefs.getInt("barrel_strength",BARREL_DEFAULT_PCT),100,"%");
     settingsSlider(box,"حجم الصورة","lens_image_size",110,200,"%");
     settingsSlider(box,"ارتفاع الصورة","lens_image_height",100,200,"%");
@@ -934,14 +936,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsSlider(box,"مجال الرؤية","lens_fov",100,200,"%");
     settingsSlider(box,"ألوان الأطراف","lens_edge_color",0,200,"%");
     settingsSlider(box,"الحدّة","lens_sharpness",0,200,"%");
-    settingsText("ملاحظة: IPD الفعلي يبقى ضمن 54–74 مم؛ شريط العدسة لا يغيّر هذا النطاق.").setTextColor(0xffa5abb8);
-    box.addView(settingsText("إعادة ضبط قيم العدسة").also(t -> t.setOnClickListener(v->{
+    TextView note=settingsText("ملاحظة: IPD الفعلي يبقى ضمن 54–74 مم؛ شريط العدسة لا يغيّر هذا النطاق."); note.setTextColor(0xffa5abb8); box.addView(note);
+    TextView reset=settingsText("إعادة ضبط قيم العدسة"); reset.setOnClickListener(v->{
       prefs.edit().remove("lens_image_size").remove("lens_image_height").remove("lens_curve")
         .remove("lens_edge_curve").remove("lens_fov").remove("lens_edge_color").remove("lens_sharpness")
         .putInt("ipd",IPD_DEFAULT_MM).putInt("barrel_strength",BARREL_DEFAULT_PCT).apply();
       if(ipdSeek!=null)ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);
       if(distortionSeek!=null)distortionSeek.setProgress(BARREL_DEFAULT_PCT);
-    })));
+    }); box.addView(reset);
     settingsPage("النظارة",box).show();
   }
   private void showControlsPage() {
