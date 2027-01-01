@@ -736,7 +736,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     brand.setGravity(Gravity.CENTER);
     header.addView(brand,new LinearLayout.LayoutParams(0,dp(42),1));
     TextView version = new TextView(this);
-    version.setText("v2.16"); version.setTextColor(0xffa5abb8); version.setTextSize(11);
+    version.setText("v2.20"); version.setTextColor(0xffa5abb8); version.setTextSize(11);
     version.setGravity(Gravity.CENTER);
     version.setPadding(dp(12),dp(7),dp(12),dp(7));
     version.setBackground(homeSurface(0xff10131a,dp(24),0xff262c3a));
@@ -823,24 +823,17 @@ public class MainActivity extends Activity implements SensorEventListener {
     statusParams.topMargin=dp(8);
     content.addView(launchStatus,statusParams);
     enter.setOnClickListener(v->{
-      if (enter.isEnabled()) {
-        enter.setEnabled(false);
-        enter.setAlpha(0.72f);
-        launchStatus.setVisibility(View.VISIBLE);
-        launchStatus.postDelayed(()->{
-          renderer.setStereo(false);
-          setRequestedOrientation(preferredOrientation);
-          if(status!=null)status.setVisibility(View.GONE);
-          if(fpsLabel!=null)fpsLabel.setVisibility(View.GONE);
-          if(settingsShell!=null)settingsShell.setVisibility(View.GONE);
-          if(settingsScroll!=null)settingsScroll.setVisibility(View.GONE);
-          if(environmentsPanel!=null)environmentsPanel.setVisibility(View.GONE);
-          if(eyeDivider!=null)eyeDivider.setVisibility(View.GONE);
-          if(homeScreen!=null)homeScreen.setVisibility(View.GONE);
-          if(toolRail!=null)toolRail.setVisibility(View.VISIBLE);
-          if(toolbarButtons!=null)setToolbarSelection(null);
-        },450L);
-      }
+      if (!enter.isEnabled()) return;
+      enter.setEnabled(false);
+      enter.setAlpha(0.72f);
+      launchStatus.setText("✓   جارٍ تفعيل وضع النظارة...");
+      launchStatus.setVisibility(View.VISIBLE);
+      launchStatus.postDelayed(()->{
+        setGlassesMode(true);
+        launchStatus.setVisibility(View.GONE);
+        enter.setEnabled(true);
+        enter.setAlpha(1f);
+      },250L);
     });
     TextView quick = homeAction("☷   تعديل الإعدادات قبل الدخول",false);
     LinearLayout.LayoutParams qlp=new LinearLayout.LayoutParams(-1,dp(50));qlp.topMargin=dp(10);
@@ -1131,8 +1124,26 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override public void onBackPressed() {
     if (youtubeWindow != null && youtubeWindow.isOpen()) { youtubeWindow.close(); return; }
     if (isGlassesMode()) { setGlassesMode(false); return; }
-    if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) { settingsScroll.setVisibility(View.GONE); setToolbarSelection(null); return; }
-    if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) { environmentsPanel.setVisibility(View.GONE); setToolbarSelection(null); return; }
+    if (activeSettingsPage != null) {
+      settingsShell.removeView(activeSettingsPage);
+      activeSettingsPage = null;
+      settingsScroll.setVisibility(View.VISIBLE);
+      settingsScroll.post(() -> settingsScroll.scrollTo(0, 0));
+      return;
+    }
+    if (settingsShell != null && settingsShell.getVisibility() == View.VISIBLE) {
+      settingsShell.setVisibility(View.GONE);
+      settingsScroll.setVisibility(View.GONE);
+      if (homeScreen != null) homeScreen.setVisibility(View.VISIBLE);
+      if (toolRail != null) toolRail.setVisibility(View.GONE);
+      setToolbarSelection(null);
+      return;
+    }
+    if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) {
+      environmentsPanel.setVisibility(View.GONE);
+      setToolbarSelection(null);
+      return;
+    }
     super.onBackPressed();
   }
 
