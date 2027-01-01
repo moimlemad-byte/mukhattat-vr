@@ -352,14 +352,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     resetLp.topMargin=dp(14);settingsPanel.addView(reset,resetLp);
     reset.setOnClickListener(v->{
       prefs.edit().remove("quality_mode").remove("display_rate").remove("appearance").remove("preferred_orientation").remove("touch_control").remove("invert_horizontal").remove("invert_vertical").remove("ipd").remove("barrel_strength").apply();
-      preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+      preferredOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
       setRequestedOrientation(preferredOrientation);
       setTouchControl(false);invertHorizontal=true;invertVertical=true;
       ipdSeek.setProgress(IPD_DEFAULT_MM-IPD_MIN_MM);
       distortionSeek.setProgress(BARREL_DEFAULT_PCT);
       recenterView();
     });
-    TextView version=new TextView(this);version.setText("v2.14");version.setTextColor(0xffb6bac8);version.setTextSize(11);version.setGravity(Gravity.CENTER);
+    TextView version=new TextView(this);version.setText("v2.16");version.setTextColor(0xffb6bac8);version.setTextSize(11);version.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,dp(28));vlp.topMargin=dp(4);settingsPanel.addView(version,vlp);
     View footerSpacer=new View(this);
     settingsPanel.addView(footerSpacer,new LinearLayout.LayoutParams(1,0,1));
