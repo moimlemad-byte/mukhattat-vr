@@ -1260,6 +1260,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glDisableVertexAttribArray(videoUvLoc);
     }
 
+    private synchronized void getView(float[] out){Matrix.transposeM(inverse,0,current,0);Matrix.multiplyMM(out,0,inverse,0,center,0);}
     void openYoutubeScreen(){getView(view);if(!Matrix.invertM(youtubeModel,0,view,0))Matrix.setIdentityM(youtubeModel,0);youtubeVisible=true;}
     void closeYoutubeScreen(){youtubeVisible=false;}
     void releaseYoutubeSurfaceTexture(){SurfaceTexture st=youtubeSurfaceTexture;youtubeSurfaceTexture=null;if(st!=null){try{st.release();}catch(Throwable ignored){}}}
