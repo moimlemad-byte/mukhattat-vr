@@ -1314,7 +1314,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       settingsShell.setVisibility(View.GONE);
       settingsScroll.setVisibility(View.GONE);
       if (homeScreen != null) homeScreen.setVisibility(View.VISIBLE);
-      if (toolRail != null) toolRail.setVisibility(View.GONE);
+      if (toolRail != null) toolRail.setVisibility(View.VISIBLE);
       setToolbarSelection(null);
       return;
     }
@@ -1454,7 +1454,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     private final float[] view = new float[16], eyeProj = new float[16], mvp = new float[16];
     private boolean hasRotation = false;
     private volatile boolean stereo = false;
-    private volatile int ipdMm = IPD_DEFAULT_MM;\n    private volatile int targetFps = 60;\n    private long nextFrameDeadlineNs = 0L;
+    private volatile int ipdMm = IPD_DEFAULT_MM;
+    private volatile int targetFps = 60;
+    private long nextFrameDeadlineNs = 0L;
     private volatile int barrelStrength = BARREL_DEFAULT_PCT;
     private volatile boolean needsTexture = true;
     private volatile Bitmap panoramaBitmap;
