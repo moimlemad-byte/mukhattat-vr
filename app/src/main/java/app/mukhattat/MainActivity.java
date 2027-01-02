@@ -279,7 +279,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     closeSettingsButton.setTextColor(0xfff6efe2);
     closeSettingsButton.setTextSize(20);
     closeSettingsButton.setGravity(Gravity.CENTER);
-    closeSettingsButton.setBackground(roundRect(0x14ffffff, 16, 0x00000000, 0));
+    closeSettingsButton.setBackground(settingsRoundRect(0x14ffffff, 16, 0x00000000, 0));
     settingsHeader.addView(closeSettingsButton, new LinearLayout.LayoutParams(dp(32), dp(32)));
     settingsPanel.addView(settingsHeader, new LinearLayout.LayoutParams(-1, dp(32)));
 
@@ -463,7 +463,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout outer = new LinearLayout(this);
     outer.setOrientation(LinearLayout.VERTICAL);
     outer.setMinimumHeight(dp(299));
-    outer.setBackground(roundRect(0x14ffffff, 20, 0x00000000, 0));
+    outer.setBackground(settingsRoundRect(0x14ffffff, 20, 0x00000000, 0));
     outer.setClipToOutline(true);
     View amberTop = new View(this);
     amberTop.setBackgroundColor(0xfff2b84b);
@@ -553,7 +553,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     choices.setOrientation(LinearLayout.HORIZONTAL);
     choices.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     choices.setPadding(dp(3), dp(3), dp(3), dp(3));
-    choices.setBackground(roundRect(0x66000000, 12, 0x00000000, 0));
+    choices.setBackground(settingsRoundRect(0x66000000, 12, 0x00000000, 0));
     TextView[] items = new TextView[labels.length];
     for (int i = 0; i < labels.length; i++) {
       final int index = i;
@@ -581,7 +581,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void styleSettingsChoice(TextView option, boolean selected) {
     option.setTextColor(selected ? 0xff171512 : 0xfff6efe2);
     option.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-    option.setBackground(roundRect(selected ? 0xfff2b84b : 0x00000000, 10, 0x00000000, 0));
+    option.setBackground(settingsRoundRect(selected ? 0xfff2b84b : 0x00000000, 10, 0x00000000, 0));
   }
 
   private void addSettingsToggle(LinearLayout card, String title, boolean initial,
