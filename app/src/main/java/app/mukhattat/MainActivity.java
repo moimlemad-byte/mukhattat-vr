@@ -313,10 +313,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     environmentsPanel.setVisibility(View.GONE); settingsScroll.setVisibility(View.GONE);
 
     toolRail=new LinearLayout(this); toolRail.setOrientation(LinearLayout.HORIZONTAL); toolRail.setGravity(Gravity.CENTER);
-    toolRail.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); toolRail.setPadding(dp(8),dp(8),dp(8),dp(8));
+    toolRail.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); toolRail.setPadding(dp(4),dp(8),dp(4),dp(8));
     toolRail.setBackground(createGlassPill()); toolRail.setElevation(dp(12)); toolRail.setClipToOutline(true);
-    FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,dp(92),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-    rp.bottomMargin=dp(20); root.addView(toolRail,rp);
+    FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-1,dp(92),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+    rp.leftMargin=dp(12);rp.rightMargin=dp(12);rp.bottomMargin=dp(20);root.addView(toolRail,rp);
     LinearLayout envBtn=makeToolbarButton(R.drawable.ic_toolbar_environments,"البيئات");
     LinearLayout setBtn=makeToolbarButton(R.drawable.ic_toolbar_settings,"الإعدادات");
     LinearLayout recBtn=makeToolbarButton(R.drawable.ic_toolbar_recenter,"توسيط");
@@ -324,7 +324,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout youtubeBtn=makeToolbarButton(R.drawable.ic_toolbar_youtube,"يوتيوب");
     videoButton=makeToolbarButton(R.drawable.ic_toolbar_video,"فيديو");
     toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,youtubeBtn,videoButton};
-    for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(72),dp(76));if(i>0)ip.leftMargin=dp(4);toolRail.addView(toolbarButtons[i],ip);}
+    for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,dp(76),1f);toolRail.addView(toolbarButtons[i],ip);}
     envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);videoControlsPanel.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
     setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);videoControlsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
     recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);videoControlsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
