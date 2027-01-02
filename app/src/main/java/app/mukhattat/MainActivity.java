@@ -705,7 +705,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (status != null) { status.setText("يُعرض الفيديو على شاشة المسرح"); status.setVisibility(View.VISIBLE); status.postDelayed(() -> status.setVisibility(View.GONE), 2500L); }
       });
       videoPlayer.setOnErrorListener((player, what, extra) -> {
-        if (videoPlayButton != null) { videoPlayButton.setText("تعذّر التشغيل"); videoPlayButton.setEnabled(false); }
+        if (videoPlayButton != null) { videoPlayButton.setImageResource(R.drawable.ic_action_play); videoPlayButton.setEnabled(false); }
         return true;
       });
       videoPlayer.prepareAsync();
