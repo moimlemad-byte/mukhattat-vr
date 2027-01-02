@@ -485,7 +485,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     body.addView(heading, new LinearLayout.LayoutParams(-1, dp(30)));
     View spacer = new View(this);
     body.addView(spacer, new LinearLayout.LayoutParams(-1, dp(8)));
-    return body;
+    return outer;
+  }
+
+  private LinearLayout settingsCardContent(LinearLayout card) {
+    return (LinearLayout) card.getChildAt(1);
   }
 
   private void addSettingsSlider(LinearLayout card, String title, int value, int min, int max,
@@ -527,7 +531,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     });
     LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
     groupParams.bottomMargin = dp(14);
-    card.addView(group, groupParams);
+    settingsCardContent(card).addView(group, groupParams);
   }
 
   private void addSettingsSegment(LinearLayout card, String title, String[] labels,
@@ -536,7 +540,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     caption.setText(title);
     caption.setTextColor(0xfff6efe2);
     caption.setTextSize(11);
-    card.addView(caption, new LinearLayout.LayoutParams(-1, dp(22)));
+    settingsCardContent(card).addView(caption, new LinearLayout.LayoutParams(-1, dp(22)));
     LinearLayout choices = new LinearLayout(this);
     choices.setOrientation(LinearLayout.HORIZONTAL);
     choices.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -563,7 +567,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, dp(40));
     choicesParams.topMargin = dp(5);
     choicesParams.bottomMargin = dp(16);
-    card.addView(choices, choicesParams);
+    settingsCardContent(card).addView(choices, choicesParams);
   }
 
   private void styleSettingsChoice(TextView option, boolean selected) {
@@ -594,7 +598,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       toggle.setThumbTintList(ColorStateList.valueOf(checked ? 0xff171512 : 0xfff6efe2));
       changed.onChanged(checked);
     });
-    card.addView(row, new LinearLayout.LayoutParams(-1, dp(38)));
+    settingsCardContent(card).addView(row, new LinearLayout.LayoutParams(-1, dp(38)));
   }
 
   private TextView stitchSectionButton(String label,boolean selected){TextView t=new TextView(this);t.setText(label);t.setGravity(Gravity.CENTER);t.setTextSize(14);t.setTypeface(null,android.graphics.Typeface.BOLD);stitchSectionButtonStyle(t,selected);return t;}
