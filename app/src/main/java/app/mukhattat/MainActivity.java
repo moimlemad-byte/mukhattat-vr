@@ -462,7 +462,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   private LinearLayout createSettingsCard(String title, String glyph) {
     LinearLayout outer = new LinearLayout(this);
     outer.setOrientation(LinearLayout.VERTICAL);
-    outer.setMinimumHeight(dp(268));
+    outer.setMinimumHeight(dp(299));
     outer.setBackground(roundRect(0x14ffffff, 20, 0x00000000, 0));
     outer.setClipToOutline(true);
     View amberTop = new View(this);
