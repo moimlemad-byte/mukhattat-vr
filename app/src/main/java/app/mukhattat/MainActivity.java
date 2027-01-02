@@ -1,8 +1,10 @@
 package app.mukhattat;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.media.MediaPlayer;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.graphics.SurfaceTexture;
 import android.opengl.GLES11Ext;
@@ -22,6 +24,8 @@ import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
+import android.view.inputmethod.InputMethodManager;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.DisplayCutout;
@@ -33,6 +37,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
@@ -93,7 +98,14 @@ public class MainActivity extends Activity implements SensorEventListener {
   private SurfaceTexture videoSurfaceTexture;
   private LinearLayout videoControlsPanel;
   private Button videoPlayButton;
-  private Button videoButton;
+  private LinearLayout videoButton;
+  private YoutubeVirtualDisplay youtubeDisplay;
+  private volatile SurfaceTexture youtubeSurfaceTexture;
+  private LinearLayout youtubeControls;
+  private android.widget.ImageButton youtubeBackButton,youtubeSearchButton,youtubeCloseButton;
+  private boolean youtubeRequested=false,youtubeTouching=false;
+  private long youtubeDownTime=0L;
+  private float youtubeLastX=640f,youtubeLastY=360f;
   private SeekBar videoSizeSeek;
   private float videoScreenSize = 1.0f;
 
@@ -309,22 +321,36 @@ public class MainActivity extends Activity implements SensorEventListener {
     LinearLayout setBtn=makeToolbarButton(R.drawable.ic_toolbar_settings,"الإعدادات");
     LinearLayout recBtn=makeToolbarButton(R.drawable.ic_toolbar_recenter,"توسيط");
     LinearLayout vrBtn=makeToolbarButton(R.drawable.ic_toolbar_glasses,"النظارة");
-    toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn};
-    for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(92),dp(76));if(i>0)ip.leftMargin=dp(6);toolRail.addView(toolbarButtons[i],ip);}
-    envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
-    setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
-    recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
-    vrBtn.setOnClickListener(v->setGlassesMode(true)); setToolbarSelection(envBtn);
+    LinearLayout youtubeBtn=makeToolbarButton(R.drawable.ic_toolbar_youtube,"يوتيوب");
+    videoButton=makeToolbarButton(R.drawable.ic_toolbar_video,"فيديو");
+    toolbarButtons=new LinearLayout[]{envBtn,setBtn,recBtn,vrBtn,youtubeBtn,videoButton};
+    for(int i=0;i<toolbarButtons.length;i++){LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(72),dp(76));if(i>0)ip.leftMargin=dp(4);toolRail.addView(toolbarButtons[i],ip);}
+    envBtn.setOnClickListener(v->{boolean show=environmentsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);videoControlsPanel.setVisibility(View.GONE);environmentsPanel.setVisibility(show?View.VISIBLE:View.GONE);setToolbarSelection(show?envBtn:null);});
+    setBtn.setOnClickListener(v->{boolean show=settingsScroll.getVisibility()!=View.VISIBLE;environmentsPanel.setVisibility(View.GONE);videoControlsPanel.setVisibility(View.GONE);settingsScroll.setVisibility(show?View.VISIBLE:View.GONE);if(show)settingsScroll.post(()->settingsScroll.scrollTo(0,0));setToolbarSelection(show?setBtn:null);});
+    recBtn.setOnClickListener(v->{settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);videoControlsPanel.setVisibility(View.GONE);setToolbarSelection(null);recenterView();});
+    vrBtn.setOnClickListener(v->setGlassesMode(true));
+    youtubeBtn.setOnClickListener(v->openYoutube());
+    videoButton.setOnClickListener(v->{boolean show=videoControlsPanel.getVisibility()!=View.VISIBLE;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);videoControlsPanel.setVisibility(show?View.VISIBLE:View.GONE);if(show&&selectedVideoUri==null)openVideoPicker();setToolbarSelection(show?videoButton:null);});
+    youtubeControls=new LinearLayout(this);youtubeControls.setOrientation(LinearLayout.HORIZONTAL);youtubeControls.setGravity(Gravity.CENTER);youtubeControls.setPadding(dp(7),dp(6),dp(7),dp(6));youtubeControls.setBackground(createGlassPill());youtubeControls.setElevation(dp(14));
+    youtubeBackButton=makeIconButton(R.drawable.ic_action_back,"رجوع");youtubeSearchButton=makeIconButton(R.drawable.ic_action_search,"بحث");youtubeCloseButton=makeIconButton(R.drawable.ic_action_close,"إغلاق");
+    youtubeControls.addView(youtubeBackButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
+    LinearLayout.LayoutParams ys=new LinearLayout.LayoutParams(dp(48),dp(48));ys.leftMargin=dp(6);youtubeControls.addView(youtubeSearchButton,ys);
+    LinearLayout.LayoutParams yc=new LinearLayout.LayoutParams(dp(48),dp(48));yc.leftMargin=dp(6);youtubeControls.addView(youtubeCloseButton,yc);
+    FrameLayout.LayoutParams yp=new FrameLayout.LayoutParams(-2,dp(60),Gravity.TOP|Gravity.CENTER_HORIZONTAL);yp.topMargin=dp(10);root.addView(youtubeControls,yp);youtubeControls.setVisibility(View.GONE);
+    youtubeBackButton.setOnClickListener(v->{if(youtubeDisplay!=null)youtubeDisplay.goBack();});youtubeSearchButton.setOnClickListener(v->showYoutubeSearchInput());youtubeCloseButton.setOnClickListener(v->closeYoutube());
+    setToolbarSelection(envBtn);
     gl.setLongClickable(true); gl.setOnLongClickListener(v->{if(isGlassesMode()){setGlassesMode(false);return true;}return false;});
     gl.setOnTouchListener((view,event)->{
+      if(youtubeRequested&&renderer!=null&&!isGlassesMode()){
+        int a=event.getActionMasked();float[] p=renderer.mapYoutubeTouch(event.getX(),event.getY(),view.getWidth(),view.getHeight());
+        if(a==android.view.MotionEvent.ACTION_DOWN&&p!=null&&youtubeDisplay!=null){youtubeTouching=true;youtubeDownTime=event.getDownTime();youtubeLastX=p[0];youtubeLastY=p[1];youtubeDisplay.dispatchTouch(a,youtubeLastX,youtubeLastY,youtubeDownTime);return true;}
+        if(youtubeTouching){if(p!=null){youtubeLastX=p[0];youtubeLastY=p[1];}if(youtubeDisplay!=null)youtubeDisplay.dispatchTouch(a,youtubeLastX,youtubeLastY,youtubeDownTime);if(a==android.view.MotionEvent.ACTION_UP||a==android.view.MotionEvent.ACTION_CANCEL)youtubeTouching=false;return true;}
+      }
       if(!touchControl||isGlassesMode())return false;
       if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){touchLastX=event.getX();touchLastY=event.getY();return true;}
-      if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-touchLastX,dy=event.getY()-touchLastY;touchLastX=event.getX();touchLastY=event.getY();
-        touchYaw+=(invertHorizontal?dx:-dx)*0.004f;
-        touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+(invertVertical?dy:-dy)*0.004f));
-        renderer.updateTouchRotation(touchYaw,touchPitch);return true;}
+      if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=event.getX()-touchLastX,dy=event.getY()-touchLastY;touchLastX=event.getX();touchLastY=event.getY();touchYaw+=(invertHorizontal?dx:-dx)*0.004f;touchPitch=Math.max(-1.45f,Math.min(1.45f,touchPitch+(invertVertical?dy:-dy)*0.004f));renderer.updateTouchRotation(touchYaw,touchPitch);return true;}
       return event.getAction()==android.view.MotionEvent.ACTION_UP||event.getAction()==android.view.MotionEvent.ACTION_CANCEL;
-    });
+    });;
     
     // Local video theatre controls. Playback is rendered as a curved GL surface inside the panorama.
     videoControlsPanel = new LinearLayout(this);
@@ -332,17 +358,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     videoControlsPanel.setGravity(Gravity.CENTER_VERTICAL);
     videoControlsPanel.setPadding(dp(8), dp(6), dp(8), dp(6));
     videoControlsPanel.setBackground(createGlassPill());
-    Button chooseVideoButton = makeToolButton("", "اختيار فيديو");
-    chooseVideoButton.setText("اختيار فيديو");
-    chooseVideoButton.setOnClickListener(v -> openVideoPicker());
-    videoControlsPanel.addView(chooseVideoButton, new LinearLayout.LayoutParams(dp(112), dp(48)));
-    videoPlayButton = makeToolButton("", "تشغيل الفيديو");
-    videoPlayButton.setText("تشغيل");
-    videoPlayButton.setEnabled(false);
-    videoPlayButton.setOnClickListener(v -> toggleVideoPlayback());
-    LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(dp(82), dp(48));
-    playParams.leftMargin = dp(6);
-    videoControlsPanel.addView(videoPlayButton, playParams);
+    android.widget.ImageButton chooseVideoButton=makeIconButton(R.drawable.ic_action_folder,"اختيار فيديو");chooseVideoButton.setOnClickListener(v->openVideoPicker());videoControlsPanel.addView(chooseVideoButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
+    videoPlayButton=makeIconButton(R.drawable.ic_action_play,"تشغيل الفيديو");videoPlayButton.setEnabled(false);videoPlayButton.setOnClickListener(v->toggleVideoPlayback());LinearLayout.LayoutParams playParams=new LinearLayout.LayoutParams(dp(48),dp(48));playParams.leftMargin=dp(6);videoControlsPanel.addView(videoPlayButton,playParams);
     TextView sizeLabel = new TextView(this);
     sizeLabel.setText("حجم الشاشة");
     sizeLabel.setTextColor(0xffffffff);
@@ -373,16 +390,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     root.addView(videoControlsPanel, videoPanelParams);
     videoControlsPanel.setVisibility(View.GONE);
 
-    videoButton = makeToolButton("", "الفيديو");
-    videoButton.setText("فيديو");
-    videoButton.setOnClickListener(v -> {
-      boolean show = videoControlsPanel.getVisibility() != View.VISIBLE;
-      videoControlsPanel.setVisibility(show ? View.VISIBLE : View.GONE);
-      if (show && selectedVideoUri == null) openVideoPicker();
-    });
-    FrameLayout.LayoutParams videoButtonParams = new FrameLayout.LayoutParams(dp(76), dp(58), Gravity.BOTTOM | Gravity.START);
-    videoButtonParams.setMarginStart(dp(12)); videoButtonParams.bottomMargin = dp(22);
-    root.addView(videoButton, videoButtonParams);
+    // Video is opened from the shared bottom toolbar.
     if (renderer != null) renderer.setVideoSize(videoScreenSize);
 
     setContentView(root);
@@ -402,6 +410,8 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
 
+
+  private android.widget.ImageButton makeIconButton(int icon,String description){android.widget.ImageButton b=new android.widget.ImageButton(this);b.setImageResource(icon);b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);b.setPadding(dp(11),dp(11),dp(11),dp(11));b.setBackground(createRoundedBox(0xA61C1C1E,0x2BFFFFFF,24));b.setColorFilter(0xffffffff);b.setContentDescription(description);return b;}
 
   private GradientDrawable createGlassPanel(float radius) {
     GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xB51C1C1E,0xA61C1C1E,0x991C1C1E});
@@ -666,8 +676,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     selectedVideoUri = uri;
     prefs.edit().putString("video_uri", uri.toString()).apply();
     videoControlsPanel.setVisibility(View.VISIBLE);
+    applyVideoMetadata(uri);
     startSelectedVideo();
   }
+
+  private void applyVideoMetadata(Uri uri){MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(this,uri);int w=Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));int h=Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));int rot=0;try{rot=Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));}catch(Exception ignored){}if(rot==90||rot==270){int z=w;w=h;h=z;}if(w>0&&h>0&&gl!=null){final float ar=w/(float)h;final int rd=((rot%360)+360)%360;gl.queueEvent(()->renderer.setVideoFormat(ar,rd));}}catch(Exception e){Log.w("MukhattatVR","Video metadata unavailable",e);}finally{try{r.release();}catch(Exception ignored){}}}
 
   private void onVideoSurfaceAvailable(SurfaceTexture texture) {
     if (videoSurfaceTexture != null && videoSurfaceTexture != texture) videoSurfaceTexture.release();
@@ -687,7 +700,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       videoPlayer.setOnPreparedListener(player -> {
         player.setLooping(true);
         player.start();
-        if (videoPlayButton != null) { videoPlayButton.setText("إيقاف"); videoPlayButton.setEnabled(true); }
+        if (videoPlayButton != null) { videoPlayButton.setImageResource(R.drawable.ic_action_pause); videoPlayButton.setEnabled(true); }
         if (status != null) { status.setText("يُعرض الفيديو على شاشة المسرح"); status.setVisibility(View.VISIBLE); status.postDelayed(() -> status.setVisibility(View.GONE), 2500L); }
       });
       videoPlayer.setOnErrorListener((player, what, extra) -> {
@@ -695,7 +708,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         return true;
       });
       videoPlayer.prepareAsync();
-      if (videoPlayButton != null) { videoPlayButton.setText("جارٍ التحميل"); videoPlayButton.setEnabled(false); }
+      if (videoPlayButton != null) { videoPlayButton.setImageResource(R.drawable.ic_action_play); videoPlayButton.setEnabled(false); }
     } catch (Exception e) {
       Log.e("MukhattatVR", "Unable to play selected video", e);
       releaseVideoPlayer();
@@ -706,15 +719,15 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void toggleVideoPlayback() {
     if (videoPlayer == null) return;
     try {
-      if (videoPlayer.isPlaying()) { videoPlayer.pause(); videoPlayButton.setText("تشغيل"); }
-      else { videoPlayer.start(); videoPlayButton.setText("إيقاف"); }
+      if (videoPlayer.isPlaying()) { videoPlayer.pause(); videoPlayButton.setImageResource(R.drawable.ic_action_play); }
+      else { videoPlayer.start(); videoPlayButton.setImageResource(R.drawable.ic_action_pause); }
     } catch (IllegalStateException ignored) {}
   }
 
   private void releaseVideoPlayer() {
     if (videoPlayer != null) { try { videoPlayer.setOnPreparedListener(null); videoPlayer.setOnErrorListener(null); videoPlayer.release(); } catch (Exception ignored) {} videoPlayer = null; }
     if (videoSurface != null) { try { videoSurface.release(); } catch (Exception ignored) {} videoSurface = null; }
-    if (videoPlayButton != null) { videoPlayButton.setText("تشغيل"); videoPlayButton.setEnabled(selectedVideoUri != null); }
+    if (videoPlayButton != null) { videoPlayButton.setImageResource(R.drawable.ic_action_play); videoPlayButton.setEnabled(selectedVideoUri != null); }
   }
 
   private void recenterView() {
@@ -729,7 +742,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(enabled && renderer!=null) renderer.updateTouchRotation(touchYaw,touchPitch);
   }
 
+  private void showYoutubeSearchInput(){if(!youtubeRequested||youtubeDisplay==null)return;EditText q=new EditText(this);q.setSingleLine(true);q.setTextColor(0xff111111);q.setHintTextColor(0xff777777);q.setHint("ابحث في يوتيوب");q.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);AlertDialog d=new AlertDialog.Builder(this).setTitle("بحث YouTube").setView(q).setNegativeButton("إلغاء",null).setPositiveButton("بحث",(x,w)->{String v=q.getText().toString().trim();if(!v.isEmpty()&&youtubeDisplay!=null)youtubeDisplay.search(v);}).create();d.setOnShowListener(x->{d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);q.requestFocus();q.postDelayed(()->{InputMethodManager m=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(m!=null)m.showSoftInput(q,InputMethodManager.SHOW_IMPLICIT);},150L);});d.show();}
+  private void openYoutube(){if(youtubeRequested)return;youtubeRequested=true;youtubeTouching=false;settingsScroll.setVisibility(View.GONE);environmentsPanel.setVisibility(View.GONE);videoControlsPanel.setVisibility(View.GONE);setToolbarSelection(toolbarButtons[4]);youtubeControls.setVisibility(View.VISIBLE);if(gl!=null){gl.queueEvent(()->renderer.openYoutubeScreen());gl.requestRender();}createYoutubeDisplayIfReady();}
+  private void onYoutubeSurfaceReady(SurfaceTexture st){runOnUiThread(()->{if(youtubeDisplay!=null){youtubeDisplay.close();youtubeDisplay=null;}youtubeSurfaceTexture=st;createYoutubeDisplayIfReady();});}
+  private void createYoutubeDisplayIfReady(){if(!youtubeRequested||youtubeSurfaceTexture==null||youtubeDisplay!=null)return;try{youtubeDisplay=new YoutubeVirtualDisplay(this,youtubeSurfaceTexture);}catch(Throwable e){Log.e("MukhattatVR","YouTube display failed",e);youtubeRequested=false;youtubeControls.setVisibility(View.GONE);renderer.closeYoutubeScreen();status.setText("تعذر تشغيل شاشة يوتيوب");status.setVisibility(View.VISIBLE);}}
+  private void closeYoutube(){youtubeRequested=false;youtubeTouching=false;if(youtubeDisplay!=null){youtubeDisplay.close();youtubeDisplay=null;}if(renderer!=null){renderer.closeYoutubeScreen();if(gl!=null)gl.requestRender();}if(youtubeControls!=null)youtubeControls.setVisibility(View.GONE);if(toolbarButtons!=null)setToolbarSelection(null);}
+
   @Override public void onBackPressed() {
+    if(youtubeRequested){if(youtubeDisplay!=null&&youtubeDisplay.canGoBack())youtubeDisplay.goBack();else closeYoutube();return;}
     if (isGlassesMode()) { setGlassesMode(false); return; }
     if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) { settingsScroll.setVisibility(View.GONE); setToolbarSelection(null); return; }
     if (environmentsPanel != null && environmentsPanel.getVisibility() == View.VISIBLE) { environmentsPanel.setVisibility(View.GONE); setToolbarSelection(null); return; }
@@ -745,6 +765,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override protected void onPause() {
+    if(youtubeRequested)closeYoutube();
     if (sensors != null) sensors.unregisterListener(this);
     if (gl != null) gl.onPause();
     if (videoPlayer != null) { try { if (videoPlayer.isPlaying()) videoPlayer.pause(); } catch (Exception ignored) {} }
@@ -753,7 +774,9 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   @Override protected void onDestroy() {
+    closeYoutube();
     releaseVideoPlayer();
+    if(renderer!=null)renderer.releaseYoutubeSurfaceTexture();
     if (videoSurfaceTexture != null) { try { videoSurfaceTexture.release(); } catch (Exception ignored) {} videoSurfaceTexture = null; }
     super.onDestroy();
   }
@@ -827,8 +850,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private static final String VIDEO_FRAG =
       "#extension GL_OES_EGL_image_external : require\n" +
       "precision mediump float; varying vec2 vTex;" +
-      "uniform samplerExternalOES uVideo; uniform mat4 uTexMatrix;" +
-      "void main(){ vec2 uv=(uTexMatrix*vec4(vTex,0.0,1.0)).xy; gl_FragColor=texture2D(uVideo,uv); }";
+      "uniform samplerExternalOES uVideo; uniform mat4 uTexMatrix; uniform float uRotation;" +
+      "void main(){float c=cos(uRotation),s=sin(uRotation);vec2 p=vTex-vec2(0.5);vec2 r=mat2(c,-s,s,c)*p+vec2(0.5);vec2 uv=(uTexMatrix*vec4(r,0.0,1.0)).xy;gl_FragColor=texture2D(uVideo,uv);}";
     private static final String DIST_VERT =
       "attribute vec2 aQuadPos;" +
       "attribute vec2 aQuadUv;" +
@@ -869,6 +892,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     private int videoProgram, videoPosLoc, videoUvLoc, videoMvpLoc, videoSamplerLoc, videoMatrixLoc, videoTexture;
     private FloatBuffer videoVertices, videoUvs;
     private int videoVertexCount;
+    private FloatBuffer youtubeVertices,youtubeUvs;private int youtubeVertexCount,youtubeTexture;
+    private volatile SurfaceTexture youtubeSurfaceTexture;private volatile boolean youtubeFrameAvailable,youtubeVisible;
+    private final float[] youtubeTexMatrix=new float[16],youtubeModel=new float[16],youtubeModelView=new float[16];
+    private volatile float videoAspect=16f/9f;private volatile int videoRotationDegrees=0;private int videoRotationLoc;
     private volatile SurfaceTexture videoSurfaceTexture;
     private volatile boolean videoFrameAvailable;
     private volatile float videoSize = 1.0f;
@@ -897,7 +924,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       Matrix.setIdentityM(center, 0);
       buildSphere(72, 36);
       buildQuad();
-      buildCurvedVideoScreen(64);
+      buildCurvedVideoScreen(64,16f/9f);buildCurvedYoutubeScreen(64,16f/9f);
     }
 
     private void buildSphere(int slices, int stacks) {
@@ -925,8 +952,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       uvs.put(t).position(0);
     }
 
-    private void buildCurvedVideoScreen(int segments) {
-      float radius = 4.8f, halfAngle = 0.68f, halfHeight = 1.42f;
+    private void buildCurvedVideoScreen(int segments,float aspect) {
+      float radius=4.8f,halfHeight=1.42f,halfAngle=Math.min(0.9f,Math.max(0.25f,aspect*halfHeight/radius));
       float[] p = new float[segments * 6 * 3];
       float[] t = new float[segments * 6 * 2];
       int pi = 0, ti = 0;
@@ -947,6 +974,8 @@ public class MainActivity extends Activity implements SensorEventListener {
       videoUvs = ByteBuffer.allocateDirect(t.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
       videoUvs.put(t).position(0);
     }
+    private void buildCurvedYoutubeScreen(int segments,float aspect){float radius=4.8f,hh=1.42f,ha=aspect*hh/radius;float[] p=new float[segments*18],t=new float[segments*12];int pi=0,ti=0;for(int i=0;i<segments;i++){float a0=-ha+2f*ha*i/segments,a1=-ha+2f*ha*(i+1)/segments,x0=radius*(float)Math.sin(a0),z0=-radius*(float)Math.cos(a0),x1=radius*(float)Math.sin(a1),z1=-radius*(float)Math.cos(a1),u0=i/(float)segments,u1=(i+1)/(float)segments;float[][] ps={{x0,-hh,z0},{x1,-hh,z1},{x0,hh,z0},{x1,-hh,z1},{x1,hh,z1},{x0,hh,z0}},uv={{u0,1},{u1,1},{u0,0},{u1,1},{u1,0},{u0,0}};for(int k=0;k<6;k++){p[pi++]=ps[k][0];p[pi++]=ps[k][1];p[pi++]=ps[k][2];t[ti++]=uv[k][0];t[ti++]=uv[k][1];}}youtubeVertexCount=segments*6;youtubeVertices=ByteBuffer.allocateDirect(p.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();youtubeVertices.put(p).position(0);youtubeUvs=ByteBuffer.allocateDirect(t.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();youtubeUvs.put(t).position(0);}
+    void setVideoFormat(float aspect,int rotation){videoAspect=Math.max(.5f,Math.min(3.5f,aspect));videoRotationDegrees=rotation;buildCurvedVideoScreen(64,videoAspect);}
 
     private void buildQuad() {
       float[] qp = {
@@ -1021,7 +1050,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         videoUvLoc = GLES20.glGetAttribLocation(videoProgram, "aTex");
         videoMvpLoc = GLES20.glGetUniformLocation(videoProgram, "uMvp");
         videoSamplerLoc = GLES20.glGetUniformLocation(videoProgram, "uVideo");
-        videoMatrixLoc = GLES20.glGetUniformLocation(videoProgram, "uTexMatrix");
+        videoMatrixLoc = GLES20.glGetUniformLocation(videoProgram, "uTexMatrix");videoRotationLoc=GLES20.glGetUniformLocation(videoProgram,"uRotation");
       }
 
       distortionProgram = buildProgram(DIST_VERT, DIST_FRAG);
@@ -1045,6 +1074,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
       // The real bundled panorama is uploaded asynchronously when decoding completes.
 
+      createYoutubeSurfaceTexture();
       int[] external = new int[1];
       GLES20.glGenTextures(1, external, 0);
       videoTexture = external[0];
@@ -1218,7 +1248,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glEnableVertexAttribArray(videoUvLoc);
       GLES20.glVertexAttribPointer(videoUvLoc, 2, GLES20.GL_FLOAT, false, 0, videoUvs);
       GLES20.glUniformMatrix4fv(videoMvpLoc, 1, false, mvp, 0);
-      GLES20.glUniformMatrix4fv(videoMatrixLoc, 1, false, videoTexMatrix, 0);
+      GLES20.glUniformMatrix4fv(videoMatrixLoc, 1, false, videoTexMatrix, 0);GLES20.glUniform1f(videoRotationLoc,(float)Math.toRadians(videoRotationDegrees));
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
       GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexture);
       GLES20.glUniform1i(videoSamplerLoc, 0);
@@ -1228,6 +1258,13 @@ public class MainActivity extends Activity implements SensorEventListener {
       GLES20.glDisableVertexAttribArray(videoPosLoc);
       GLES20.glDisableVertexAttribArray(videoUvLoc);
     }
+
+    void openYoutubeScreen(){getView(view);if(!Matrix.invertM(youtubeModel,0,view,0))Matrix.setIdentityM(youtubeModel,0);youtubeVisible=true;}
+    void closeYoutubeScreen(){youtubeVisible=false;}
+    void releaseYoutubeSurfaceTexture(){SurfaceTexture st=youtubeSurfaceTexture;youtubeSurfaceTexture=null;if(st!=null){try{st.release();}catch(Throwable ignored){}}}
+    private void createYoutubeSurfaceTexture(){if(youtubeSurfaceTexture!=null){try{youtubeSurfaceTexture.release();}catch(Throwable ignored){}}int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);youtubeTexture=ids[0];GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,youtubeTexture);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);youtubeSurfaceTexture=new SurfaceTexture(youtubeTexture);youtubeSurfaceTexture.setDefaultBufferSize(1280,720);youtubeSurfaceTexture.setOnFrameAvailableListener(st->{youtubeFrameAvailable=true;if(host.gl!=null)host.gl.requestRender();});Matrix.setIdentityM(youtubeTexMatrix,0);SurfaceTexture ready=youtubeSurfaceTexture;host.runOnUiThread(()->host.onYoutubeSurfaceReady(ready));}
+    synchronized float[] mapYoutubeTouch(float x,float y,int vw,int vh){if(!youtubeVisible||vw<=0||vh<=0)return null;int rw=stereo?Math.max(1,vw/2):vw,tx=stereo&&x>=rw?(int)x-rw:(int)x;float[] v=new float[16],pr=new float[16],vp=new float[16],ivp=new float[16],im=new float[16];getView(v);Matrix.perspectiveM(pr,0,75f,rw/(float)vh,.1f,100f);Matrix.multiplyMM(vp,0,pr,0,v,0);Matrix.multiplyMM(vp,0,vp,0,youtubeModel,0);if(!Matrix.invertM(ivp,0,vp,0)||!Matrix.invertM(im,0,youtubeModel,0))return null;float nx=tx/(float)rw*2-1,ny=1-y/(float)vh*2;float[] a=new float[4],b=new float[4];Matrix.multiplyMV(a,0,ivp,0,new float[]{nx,ny,-1,1},0);Matrix.multiplyMV(b,0,ivp,0,new float[]{nx,ny,1,1},0);for(int i=0;i<3;i++){a[i]/=a[3];b[i]/=b[3];}float[] d={b[0]-a[0],b[1]-a[1],b[2]-a[2]},o=new float[4],ld=new float[4];Matrix.multiplyMV(o,0,im,0,a,0);Matrix.multiplyMV(ld,0,im,0,new float[]{d[0],d[1],d[2],0},0);float A=ld[0]*ld[0]+ld[2]*ld[2],B=2*(o[0]*ld[0]+o[2]*ld[2]),C=o[0]*o[0]+o[2]*o[2]-4.8f*4.8f,disc=B*B-4*A*C;if(disc<0||A<1e-7)return null;float root=(float)Math.sqrt(disc),t0=(-B-root)/(2*A),t1=(-B+root)/(2*A),tt=t0>0?t0:t1;if(tt<=0)return null;float hx=o[0]+tt*ld[0],hy=o[1]+tt*ld[1],hz=o[2]+tt*ld[2],ang=(float)Math.atan2(hx,-hz),ha=(16f/9f)*1.42f/4.8f;if(Math.abs(ang)>ha||Math.abs(hy)>1.42f)return null;return new float[]{(ang+ha)/(2*ha)*1280f,(1-(hy+1.42f)/2.84f)*720f};}
+    private void drawYoutubeScreen(int eyeW){if(!youtubeVisible||youtubeSurfaceTexture==null||videoProgram==0||youtubeTexture==0)return;Matrix.multiplyMM(videoModelView,0,view,0,youtubeModel,0);Matrix.multiplyMM(mvp,0,eyeProj,0,videoModelView,0);GLES20.glUseProgram(videoProgram);youtubeVertices.position(0);youtubeUvs.position(0);GLES20.glEnableVertexAttribArray(videoPosLoc);GLES20.glVertexAttribPointer(videoPosLoc,3,GLES20.GL_FLOAT,false,0,youtubeVertices);GLES20.glEnableVertexAttribArray(videoUvLoc);GLES20.glVertexAttribPointer(videoUvLoc,2,GLES20.GL_FLOAT,false,0,youtubeUvs);GLES20.glUniformMatrix4fv(videoMvpLoc,1,false,mvp,0);GLES20.glUniformMatrix4fv(videoMatrixLoc,1,false,youtubeTexMatrix,0);GLES20.glUniform1f(videoRotationLoc,0f);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,youtubeTexture);GLES20.glUniform1i(videoSamplerLoc,0);GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,youtubeVertexCount);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDisableVertexAttribArray(videoPosLoc);GLES20.glDisableVertexAttribArray(videoUvLoc);}
 
     private void drawDistortedEye(int eye, int eyeW, float k1, float k2, float shift) {
       GLES20.glUseProgram(distortionProgram);
@@ -1282,6 +1319,7 @@ public class MainActivity extends Activity implements SensorEventListener {
           }
         }
       }
+      if(youtubeFrameAvailable&&youtubeSurfaceTexture!=null){try{youtubeSurfaceTexture.updateTexImage();youtubeSurfaceTexture.getTransformMatrix(youtubeTexMatrix);youtubeFrameAvailable=false;}catch(Exception e){Log.w(TAG,"YouTube frame update failed",e);}}
       if (videoFrameAvailable && videoSurfaceTexture != null) {
         try { videoSurfaceTexture.updateTexImage(); videoSurfaceTexture.getTransformMatrix(videoTexMatrix); videoFrameAvailable = false; }
         catch (Exception e) { Log.w(TAG, "Video frame update failed", e); }
@@ -1325,7 +1363,7 @@ public class MainActivity extends Activity implements SensorEventListener {
           GLES20.glClearColor(0.01f, 0.025f, 0.04f, 1f);
           GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
           drawSphere(eyeW);
-          drawVideoScreen(eyeW);
+          drawVideoScreen(eyeW);drawYoutubeScreen(eyeW);
 
           // 2. Present barrel pre-distorted eye onto screen half.
           GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
@@ -1344,7 +1382,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         for (int eye = 0; eye < eyes; eye++) {
           GLES20.glViewport(useStereo ? eye * eyeW : 0, 0, eyeW, height);
           drawSphere(eyeW);
-          drawVideoScreen(eyeW);
+          drawVideoScreen(eyeW);drawYoutubeScreen(eyeW);
         }
         GLES20.glViewport(0, 0, width, height);
       }
