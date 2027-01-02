@@ -253,7 +253,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsScroll.setVerticalScrollBarEnabled(false);
     settingsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
     settingsScroll.setClipToOutline(true);
-    settingsScroll.setBackground(roundRect(0xEE171512, 26, 0x00000000, 0));
+    settingsScroll.setBackground(settingsRoundRect(0xEE171512, 26, 0x00000000, 0));
     settingsScroll.addView(settingsPanel, new ScrollView.LayoutParams(-1, -2));
 
     settingsShell = new FrameLayout(this);
@@ -446,6 +446,14 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
 
+
+  private GradientDrawable settingsRoundRect(int color, float radiusDp, int strokeColor, int strokeDp) {
+    GradientDrawable shape = new GradientDrawable();
+    shape.setColor(color);
+    shape.setCornerRadius(dp(radiusDp));
+    if (strokeDp > 0) shape.setStroke(dp(strokeDp), strokeColor);
+    return shape;
+  }
 
   private interface SettingsValueChanged { void onChanged(int value); }
   private interface SettingsChoiceChanged { void onChanged(int value); }
