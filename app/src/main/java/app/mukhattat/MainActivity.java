@@ -246,7 +246,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsPanel = new LinearLayout(this);
     settingsPanel.setOrientation(LinearLayout.VERTICAL);
     settingsPanel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    settingsPanel.setPadding(dp(18), dp(16), dp(18), dp(16));
+    settingsPanel.setPadding(settingsDp(18), settingsDp(16), settingsDp(18), settingsDp(16));
 
     settingsScroll = new ScrollView(this);
     settingsScroll.setFillViewport(true);
@@ -259,7 +259,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsShell = new FrameLayout(this);
     settingsShell.setBackgroundColor(0x00000000);
     FrameLayout.LayoutParams settingsFrame = new FrameLayout.LayoutParams(-1, -1);
-    settingsFrame.setMargins(dp(22), dp(18), dp(22), dp(18));
+    settingsFrame.setMargins(settingsDp(22), settingsDp(18), settingsDp(22), settingsDp(18));
     settingsShell.addView(settingsScroll, settingsFrame);
     settingsShell.setVisibility(View.GONE);
     root.addView(settingsShell, new FrameLayout.LayoutParams(-1, -1));
@@ -271,17 +271,17 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView settingsTitle = new TextView(this);
     settingsTitle.setText("ضبط مُخطَّط");
     settingsTitle.setTextColor(0xfff6efe2);
-    settingsTitle.setTextSize(20);
+    settingsTitle.setTextSize(settingsSp(20));
     settingsTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-    settingsHeader.addView(settingsTitle, new LinearLayout.LayoutParams(0, dp(32), 1f));
+    settingsHeader.addView(settingsTitle, new LinearLayout.LayoutParams(0, settingsDp(32), 1f));
     TextView closeSettingsButton = new TextView(this);
     closeSettingsButton.setText("×");
     closeSettingsButton.setTextColor(0xfff6efe2);
-    closeSettingsButton.setTextSize(20);
+    closeSettingsButton.setTextSize(settingsSp(20));
     closeSettingsButton.setGravity(Gravity.CENTER);
     closeSettingsButton.setBackground(settingsRoundRect(0x14ffffff, 16, 0x00000000, 0));
-    settingsHeader.addView(closeSettingsButton, new LinearLayout.LayoutParams(dp(32), dp(32)));
-    settingsPanel.addView(settingsHeader, new LinearLayout.LayoutParams(-1, dp(32)));
+    settingsHeader.addView(closeSettingsButton, new LinearLayout.LayoutParams(settingsDp(32), settingsDp(32)));
+    settingsPanel.addView(settingsHeader, new LinearLayout.LayoutParams(-1, settingsDp(32)));
 
     Runnable closeSettings = () -> {
       settingsScroll.setVisibility(View.GONE);
@@ -296,14 +296,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     settingsCards.setOrientation(LinearLayout.HORIZONTAL);
     settingsCards.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     LinearLayout.LayoutParams cardsParams = new LinearLayout.LayoutParams(-1, -2);
-    cardsParams.topMargin = dp(12);
+    cardsParams.topMargin = settingsDp(12);
     settingsPanel.addView(settingsCards, cardsParams);
 
     // Right card: headset optics. Values are loaded from persisted preferences.
     LinearLayout headsetCard = createSettingsCard("النظارة", "⌑");
     LinearLayout.LayoutParams headsetParams = new LinearLayout.LayoutParams(0, -2, 1f);
-    headsetParams.leftMargin = dp(6);
-    headsetParams.rightMargin = dp(6);
+    headsetParams.leftMargin = settingsDp(6);
+    headsetParams.rightMargin = settingsDp(6);
     settingsCards.addView(headsetCard, headsetParams);
     int initialIpd = Math.max(IPD_MIN_MM, Math.min(IPD_MAX_MM, prefs.getInt("ipd", IPD_DEFAULT_MM)));
     int initialDistortion = Math.max(0, Math.min(100, prefs.getInt("barrel_strength", BARREL_DEFAULT_PCT)));
@@ -323,8 +323,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     // Center card: gyro/touch selection and the two real touch inversion preferences.
     LinearLayout movementCard = createSettingsCard("الحركة", "⊕");
     LinearLayout.LayoutParams movementParams = new LinearLayout.LayoutParams(0, -2, 1f);
-    movementParams.leftMargin = dp(6);
-    movementParams.rightMargin = dp(6);
+    movementParams.leftMargin = settingsDp(6);
+    movementParams.rightMargin = settingsDp(6);
     settingsCards.addView(movementCard, movementParams);
     addSettingsSegment(movementCard, "طريقة النظر",
       new String[]{"الجيروسكوب", "اللمس"}, touchControl ? 1 : 0, selected -> {
@@ -347,8 +347,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     // Left card: actual GL frame pacing and Android media-stream volume.
     LinearLayout displayAudioCard = createSettingsCard("العرض والصوت", "♫");
     LinearLayout.LayoutParams displayAudioParams = new LinearLayout.LayoutParams(0, -2, 1f);
-    displayAudioParams.leftMargin = dp(6);
-    displayAudioParams.rightMargin = dp(6);
+    displayAudioParams.leftMargin = settingsDp(6);
+    displayAudioParams.rightMargin = settingsDp(6);
     settingsCards.addView(displayAudioCard, displayAudioParams);
     int savedRate = prefs.getInt("display_rate", 60) == 30 ? 30 : 60;
     if (renderer != null) renderer.setTargetFps(savedRate);
@@ -447,11 +447,27 @@ public class MainActivity extends Activity implements SensorEventListener {
 
 
 
+  private float settingsScaleFactor() {
+    DisplayMetrics metrics = getResources().getDisplayMetrics();
+    float scale = Math.min(metrics.widthPixels / 900f, metrics.heightPixels / 405f);
+    return Math.max(0.20f, scale);
+  }
+
+  private int settingsDp(float referencePixels) {
+    float density = getResources().getDisplayMetrics().density;
+    return Math.max(1, Math.round(referencePixels * settingsScaleFactor() / Math.max(0.1f, density)));
+  }
+
+  private float settingsSp(float referencePixels) {
+    float scaledDensity = getResources().getDisplayMetrics().scaledDensity;
+    return Math.max(1f, referencePixels * settingsScaleFactor() / Math.max(0.1f, scaledDensity));
+  }
+
   private GradientDrawable settingsRoundRect(int color, float radiusDp, int strokeColor, int strokeDp) {
     GradientDrawable shape = new GradientDrawable();
     shape.setColor(color);
-    shape.setCornerRadius(dp(radiusDp));
-    if (strokeDp > 0) shape.setStroke(dp(strokeDp), strokeColor);
+    shape.setCornerRadius(settingsDp(radiusDp));
+    if (strokeDp > 0) shape.setStroke(settingsDp(strokeDp), strokeColor);
     return shape;
   }
 
@@ -462,15 +478,15 @@ public class MainActivity extends Activity implements SensorEventListener {
   private LinearLayout createSettingsCard(String title, String glyph) {
     LinearLayout outer = new LinearLayout(this);
     outer.setOrientation(LinearLayout.VERTICAL);
-    outer.setMinimumHeight(dp(299));
+    outer.setMinimumHeight(settingsDp(299));
     outer.setBackground(settingsRoundRect(0x14ffffff, 20, 0x00000000, 0));
     outer.setClipToOutline(true);
     View amberTop = new View(this);
     amberTop.setBackgroundColor(0xfff2b84b);
-    outer.addView(amberTop, new LinearLayout.LayoutParams(-1, dp(3)));
+    outer.addView(amberTop, new LinearLayout.LayoutParams(-1, settingsDp(3)));
     LinearLayout body = new LinearLayout(this);
     body.setOrientation(LinearLayout.VERTICAL);
-    body.setPadding(dp(12), dp(12), dp(12), dp(12));
+    body.setPadding(settingsDp(12), settingsDp(12), settingsDp(12), settingsDp(12));
     outer.addView(body, new LinearLayout.LayoutParams(-1, -1));
     LinearLayout heading = new LinearLayout(this);
     heading.setOrientation(LinearLayout.HORIZONTAL);
@@ -479,20 +495,20 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView icon = new TextView(this);
     icon.setText(glyph);
     icon.setTextColor(0xfff2b84b);
-    icon.setTextSize(20);
+    icon.setTextSize(settingsSp(20));
     icon.setGravity(Gravity.CENTER);
-    heading.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(26)));
+    heading.addView(icon, new LinearLayout.LayoutParams(settingsDp(24), settingsDp(26)));
     TextView name = new TextView(this);
     name.setText(title);
     name.setTextColor(0xfff6efe2);
-    name.setTextSize(14);
+    name.setTextSize(settingsSp(14));
     name.setTypeface(null, android.graphics.Typeface.BOLD);
     LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
-    nameParams.rightMargin = dp(6);
+    nameParams.rightMargin = settingsDp(6);
     heading.addView(name, nameParams);
-    body.addView(heading, new LinearLayout.LayoutParams(-1, dp(30)));
+    body.addView(heading, new LinearLayout.LayoutParams(-1, settingsDp(30)));
     View spacer = new View(this);
-    body.addView(spacer, new LinearLayout.LayoutParams(-1, dp(8)));
+    body.addView(spacer, new LinearLayout.LayoutParams(-1, settingsDp(8)));
     return outer;
   }
 
@@ -511,12 +527,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView label = new TextView(this);
     label.setText(title);
     label.setTextColor(0xfff6efe2);
-    label.setTextSize(11);
+    label.setTextSize(settingsSp(11));
     labelRow.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
     TextView amount = new TextView(this);
     amount.setText(value + suffix);
     amount.setTextColor(0xfff2b84b);
-    amount.setTextSize(12);
+    amount.setTextSize(settingsSp(12));
     amount.setTypeface(null, android.graphics.Typeface.BOLD);
     labelRow.addView(amount);
     group.addView(labelRow, new LinearLayout.LayoutParams(-1, -2));
@@ -525,8 +541,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     seek.setProgress(Math.max(0, Math.min(max - min, value - min)));
     seek.setSplitTrack(false);
     tintSeekBarNeutral(seek);
-    LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(-1, dp(38));
-    seekParams.topMargin = dp(2);
+    LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(-1, settingsDp(38));
+    seekParams.topMargin = settingsDp(2);
     group.addView(seek, seekParams);
     seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
       public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
@@ -538,7 +554,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       public void onStopTrackingTouch(SeekBar bar) {}
     });
     LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
-    groupParams.bottomMargin = dp(14);
+    groupParams.bottomMargin = settingsDp(14);
     settingsCardContent(card).addView(group, groupParams);
   }
 
@@ -547,24 +563,24 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView caption = new TextView(this);
     caption.setText(title);
     caption.setTextColor(0xfff6efe2);
-    caption.setTextSize(11);
-    settingsCardContent(card).addView(caption, new LinearLayout.LayoutParams(-1, dp(22)));
+    caption.setTextSize(settingsSp(11));
+    settingsCardContent(card).addView(caption, new LinearLayout.LayoutParams(-1, settingsDp(22)));
     LinearLayout choices = new LinearLayout(this);
     choices.setOrientation(LinearLayout.HORIZONTAL);
     choices.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    choices.setPadding(dp(3), dp(3), dp(3), dp(3));
+    choices.setPadding(settingsDp(3), settingsDp(3), settingsDp(3), settingsDp(3));
     choices.setBackground(settingsRoundRect(0x66000000, 12, 0x00000000, 0));
     TextView[] items = new TextView[labels.length];
     for (int i = 0; i < labels.length; i++) {
       final int index = i;
       TextView option = new TextView(this);
       option.setText(labels[i]);
-      option.setTextSize(11);
+      option.setTextSize(settingsSp(11));
       option.setGravity(Gravity.CENTER);
       option.setSingleLine(false);
       items[i] = option;
-      LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
-      if (i > 0) optionParams.leftMargin = dp(3);
+      LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(0, settingsDp(34), 1f);
+      if (i > 0) optionParams.leftMargin = settingsDp(3);
       choices.addView(option, optionParams);
       styleSettingsChoice(option, i == selected);
       option.setOnClickListener(v -> {
@@ -572,9 +588,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         changed.onChanged(index);
       });
     }
-    LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, dp(40));
-    choicesParams.topMargin = dp(5);
-    choicesParams.bottomMargin = dp(16);
+    LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, settingsDp(40));
+    choicesParams.topMargin = settingsDp(5);
+    choicesParams.bottomMargin = settingsDp(16);
     settingsCardContent(card).addView(choices, choicesParams);
   }
 
@@ -593,20 +609,20 @@ public class MainActivity extends Activity implements SensorEventListener {
     TextView label = new TextView(this);
     label.setText(title);
     label.setTextColor(0xfff6efe2);
-    label.setTextSize(11);
+    label.setTextSize(settingsSp(11));
     row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
     Switch toggle = new Switch(this);
     toggle.setShowText(false);
     toggle.setChecked(initial);
     toggle.setThumbTintList(ColorStateList.valueOf(0xfff6efe2));
     toggle.setTrackTintList(ColorStateList.valueOf(0x66ffffff));
-    row.addView(toggle, new LinearLayout.LayoutParams(dp(48), dp(36)));
+    row.addView(toggle, new LinearLayout.LayoutParams(settingsDp(48), settingsDp(36)));
     toggle.setOnCheckedChangeListener((button, checked) -> {
       toggle.setTrackTintList(ColorStateList.valueOf(checked ? 0xfff2b84b : 0x66ffffff));
       toggle.setThumbTintList(ColorStateList.valueOf(checked ? 0xff171512 : 0xfff6efe2));
       changed.onChanged(checked);
     });
-    settingsCardContent(card).addView(row, new LinearLayout.LayoutParams(-1, dp(38)));
+    settingsCardContent(card).addView(row, new LinearLayout.LayoutParams(-1, settingsDp(38)));
   }
 
   private TextView stitchSectionButton(String label,boolean selected){TextView t=new TextView(this);t.setText(label);t.setGravity(Gravity.CENTER);t.setTextSize(14);t.setTypeface(null,android.graphics.Typeface.BOLD);stitchSectionButtonStyle(t,selected);return t;}
