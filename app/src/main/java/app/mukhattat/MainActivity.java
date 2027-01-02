@@ -1512,6 +1512,27 @@ public class MainActivity extends Activity implements SensorEventListener {
       quadUvs.put(qt).position(0);
     }
 
+    void setTargetFps(int fps) {
+      targetFps = fps == 30 ? 30 : 60;
+      nextFrameDeadlineNs = 0L;
+    }
+
+    private void paceFrame() {
+      long interval = 1_000_000_000L / Math.max(1, targetFps);
+      long now = System.nanoTime();
+      if (nextFrameDeadlineNs == 0L) nextFrameDeadlineNs = now;
+      long remaining = nextFrameDeadlineNs - now;
+      if (remaining > 0L) {
+        try {
+          Thread.sleep(remaining / 1_000_000L, (int)(remaining % 1_000_000L));
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+        }
+        now = System.nanoTime();
+      }
+      nextFrameDeadlineNs = Math.max(nextFrameDeadlineNs + interval, now);
+    }
+
     synchronized void updateRotation(float[] m) {
       System.arraycopy(m, 0, current, 0, 16);
       if (!hasRotation) { System.arraycopy(m, 0, center, 0, 16); hasRotation = true; }
@@ -1751,6 +1772,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     @Override public void onDrawFrame(GL10 unused) {
+      paceFrame();
       long fpsNow = System.nanoTime();
       if (fpsWindowStartNs == 0L) fpsWindowStartNs = fpsNow;
       fpsFrames++;
