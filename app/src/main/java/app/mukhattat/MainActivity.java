@@ -394,6 +394,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     if (renderer != null) renderer.setVideoSize(videoScreenSize);
 
     setContentView(root);
+    if(selectedVideoUri!=null){Uri restoredVideo=selectedVideoUri;new Thread(()->applyVideoMetadata(restoredVideo),"saved-video-metadata").start();}
     root.requestApplyInsets();
     status.postDelayed(() -> status.setVisibility(View.GONE), 3000L);
 
