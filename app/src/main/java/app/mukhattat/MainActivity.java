@@ -1390,3 +1390,4 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
   }
 }
+// Rebuild marker: YouTube curved-screen and icon-control integration.
