@@ -932,7 +932,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     brand.setGravity(Gravity.CENTER);
     header.addView(brand,new LinearLayout.LayoutParams(0,dp(42),1));
     TextView version = new TextView(this);
-    version.setText("v2.21"); version.setTextColor(0xffa5abb8); version.setTextSize(11);
+    version.setText("v2.22"); version.setTextColor(0xffa5abb8); version.setTextSize(11);
     version.setGravity(Gravity.CENTER);
     version.setPadding(dp(12),dp(7),dp(12),dp(7));
     version.setBackground(homeSurface(0xff10131a,dp(24),0xff262c3a));
@@ -962,7 +962,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     vrIcon.setGravity(Gravity.CENTER);
     lens.addView(vrIcon,new LinearLayout.LayoutParams(-1,dp(104)));
     TextView ready = new TextView(this);
-    ready.setText("READY  ·  90 Hz"); ready.setTextColor(0xfff4f5f7); ready.setTextSize(11);
+    ready.setText("READY  ·  " + (prefs.getInt("display_rate", 60) == 30 ? "30" : "60") + " FPS"); ready.setTextColor(0xfff4f5f7); ready.setTextSize(11);
     ready.setGravity(Gravity.CENTER);
     lens.addView(ready);
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(176),dp(176),Gravity.CENTER);
@@ -990,7 +990,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     telemetry.setGravity(Gravity.CENTER);
     telemetry.setBackground(homeSurface(0xff10131a,dp(8),0xff262c3a));
     String[] labels={"النظارة","البيئة","السرعة"};
-    String[] values={"VR Shinecon",currentEnvironmentTitle(),"90 Hz"};
+    String[] values={"VR Shinecon",currentEnvironmentTitle(),(prefs.getInt("display_rate", 60) == 30 ? "30" : "60") + " FPS"};
     for(int i=0;i<3;i++){
       LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);
       cell.setGravity(Gravity.CENTER);cell.setPadding(dp(5),dp(12),dp(5),dp(12));
